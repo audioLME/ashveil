@@ -86,6 +86,7 @@ func _ready() -> void:
 	if args.has("nossao"): env.ssao_enabled = false
 	if args.has("noshadow"): sun.shadow_enabled = false
 	if args.has("noglow"): env.glow_enabled = false
+	if args.has("novsync"): DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 # ---------------------------------------------------------------------------
@@ -353,6 +354,8 @@ func _tree_mesh(kind: String, leaf: Color, trunk: Color, seed: int) -> ArrayMesh
 	return _merge(parts)
 
 func _build_trees() -> void:
+	if args.has("notrees"):
+		return
 	var rng := RandomNumberGenerator.new(); rng.seed = 99
 	var kinds := [
 		_tree_mesh("round", _lin("3e8a2a"), _lin("4e3420"), 1),
