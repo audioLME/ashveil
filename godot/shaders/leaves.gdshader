@@ -4,6 +4,7 @@
 // when back-lit, and the crown sways while individual cards flutter.
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+#include "res://shaders/canopy_lock.gdshaderinc"
 
 uniform sampler2D leaf_atlas : filter_linear_mipmap, hint_default_black;
 uniform vec3 col_dark : source_color = vec3(0.12, 0.25, 0.17);
@@ -54,6 +55,9 @@ void vertex() {
 	vec2 o = vec2(UV2.x * cos(fl) - UV2.y * sin(fl), UV2.x * sin(fl) + UV2.y * cos(fl));
 	o *= 1.0 + 0.25 * shadow;
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * ((r * o.x + u * o.y) * sc);
+	if (shadow < 0.5) {
+		VERTEX = canopy_lock(VERTEX, MODELVIEW_MATRIX);
+	}
 }
 
 void fragment() {
