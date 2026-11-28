@@ -7,9 +7,11 @@ import { ClientGame } from './client/game.js';
 import { initAudio, setVolume, sfx } from './client/audio.js';
 import { VERSION, MAX_PARTY, WORLD_SEED } from './config.js';
 import { escapeHtml } from './util.js';
+import { loadSettings, saveSettings, renderSettings } from './client/settings.js';
+import { initKeyboardLayout } from './client/keys.js';
 
 const $ = (s) => document.querySelector(s);
-const screens = ['#title', '#chars', '#champsel', '#hostopts', '#joinscr', '#rooms', '#loading'];
+const screens = ['#title', '#chars', '#champsel', '#hostopts', '#joinscr', '#rooms', '#loading', '#settingsscr'];
 function show(id) { for (const s of screens) $(s).classList.toggle('hidden', s !== id); $('#menu').classList.toggle('hidden', !id); }
 
 // ---- persistence ------------------------------------------------------------
@@ -19,9 +21,8 @@ const store = {
   deleteChar(id) { const all = store.chars(); delete all[id]; localStorage.setItem('ashveil_chars', JSON.stringify(all)); },
   world() { try { return JSON.parse(localStorage.getItem('ashveil_world') || 'null'); } catch { return null; } },
   saveWorld(ws) { localStorage.setItem('ashveil_world', JSON.stringify(ws)); },
-  settings() { const d = { volume: 0.5, shadows: true, bloom: true, pixelRatio: 1, fpsCap: 0, showFps: true, edgeTele: false, name: '' }; try { return { ...d, ...JSON.parse(localStorage.getItem('ashveil_settings') || '{}') }; } catch { return d; } },
 };
-const settings = store.settings();
+const settings = loadSettings();
 setVolume(settings.volume);
 
 let worldCache = null;
@@ -281,11 +282,12 @@ function bindMenus() {
   $('#btn-host').onclick = () => { flow.mode = 'host'; show('#chars'); renderChars(); sfx('ui'); };
   $('#btn-join').onclick = () => { show('#joinscr'); $('#join-err').textContent = ''; $('#join-pass-row').classList.add('hidden'); sfx('ui'); };
   $('#btn-rooms').onclick = () => { show('#rooms'); loadRooms(); sfx('ui'); };
+  $('#btn-settings').onclick = () => { show('#settingsscr'); renderSettings($('#settings-title-root'), settings, (k, v) => { if (k === 'volume') setVolume(v); }); sfx('ui'); };
   document.querySelectorAll('[data-back]').forEach((b) => b.onclick = () => { show(b.dataset.back); renderTitle(); sfx('ui'); });
   $('#btn-newchar').onclick = () => { show('#champsel'); renderChampSel(); $('#newname').value = settings.name || ''; };
   $('#btn-create').onclick = () => {
     const name = $('#newname').value.trim().slice(0, 16) || CHAMPS[selChamp].name;
-    settings.name = name; localStorage.setItem('ashveil_settings', JSON.stringify(settings));
+    settings.name = name; saveSettings(settings);
     const c = newCharacter(name, selChamp); store.saveChar(c); pickChar(c);
   };
   $('#btn-hoststart').onclick = () => {
@@ -314,6 +316,7 @@ async function loadRooms() {
 }
 
 // ---- boot ------------------------------------------------------------------------
+await initKeyboardLayout();
 bindMenus();
 show('#title'); renderTitle();
 const jc = new URLSearchParams(location.search).get('join');

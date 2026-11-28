@@ -67,6 +67,13 @@ Friends on your local network can join at `http://<your-LAN-IP>:5173`. To play o
   - Downed players can be revived. Monsters use WoW-style threat.
   - Monster HP scales with party size.
 
+## Credits
+
+The grass, ground and water shaders adapt techniques from
+[cortiz2894/stylized-components](https://github.com/cortiz2894/stylized-components) (MIT License).
+These include world-space wind, a forced upward lighting normal, colors shared between blade roots and
+the soil, and soft shadows sampled once per clump.
+
 ## Code map
 
 - `src/sim/`: the authoritative simulation; it has no rendering code.

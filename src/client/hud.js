@@ -7,6 +7,7 @@ import { NODES, BIOMES } from '../sim/world.js';
 import { HALF, MAP_N, MS_DISPLAY } from '../config.js';
 import { escapeHtml, fmt } from '../util.js';
 import { sfx } from './audio.js';
+import { renderSettings } from './settings.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const KEYS = ['Q', 'W', 'E', 'R'];
@@ -73,6 +74,7 @@ export class HUD {
     `;
     // ability icons
     this.refreshAbilityIcons();
+    this.refreshKeyLabels();
     // events
     this.root.addEventListener('mousedown', (e) => e.stopPropagation());
     this.root.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -119,6 +121,14 @@ export class HUD {
     }[k];
   }
 
+  refreshKeyLabels() {
+    const g = this.g;
+    for (const k of ['Q', 'W', 'E', 'R', 'D', 'F']) { const el = $(`#ab-${k} .key`); if (el) el.textContent = g.keyLabel(k); }
+    this.root.querySelectorAll('.islot').forEach((el) => { const s = +el.dataset.eq; if (s < 6) { const ik = el.querySelector('.ik'); if (ik) ik.textContent = g.keyLabel('item' + (s + 1)); } });
+    const btns = { inv: 'Inventory', char: 'Character', party: 'Party', help: 'Help' };
+    this.root.querySelectorAll('[data-open]').forEach((b) => { const k = b.dataset.open; if (btns[k]) b.title = `${btns[k]} (${g.keyLabel(k)})`; });
+    if (this.open === 'help') this.renderPanel();
+  }
   refreshAbilityIcons() {
     const g = this.g;
     for (const k of KEYS) {
@@ -233,6 +243,7 @@ export class HUD {
       el.className = 'islot filled' + (s === 6 ? ' boots' : '') + (it.emp ? ' emp' : '') + (it.asc ? ' asc' : '');
       el.style.setProperty('--rc', itemColor(it));
       el.innerHTML = `${k}<span class="ig">${FAMILIES[it.fam].glyph}</span>${cd ? `<span class="icd">${Math.ceil(cd)}</span>` : ''}`;
+      if (s < 6) el.querySelector('.ik').textContent = this.g.keyLabel('item' + (s + 1));
     });
     if (this.open === 'inv' || this.open === 'shop' || this.open === 'char') this.renderPanel();
   }
@@ -350,9 +361,9 @@ export class HUD {
     const s = { ...ps.st, hp: ps.st.hp, level: ps.lv };
     const cdv = ab.cd[Math.max(1, r) - 1];
     const cost = ab.cost ? ab.cost[Math.max(1, r) - 1] : 0;
-    this.tip(`<div class="tt"><b>${ab.name}</b> <span class="sub">${k} · Rank ${r}/${ab.maxRank || 5}</span></div>
+    this.tip(`<div class="tt"><b>${ab.name}</b> <span class="sub">${g.keyLabel(k)} · Rank ${r}/${ab.maxRank || 5}</span></div>
       <div class="tmeta">${ab.type === 'passive' ? 'Passive' : `${cost ? cost + ' mana · ' : ''}${cdv ? (cdv * (k === 'R' && g.champ.rAuto ? 1 : 100 / (100 + (ps.st.haste || 0)))).toFixed(1) + 's cooldown' : ''}`}${ab.type === 'charge' ? ' · Hold to charge' : ''}</div>
-      <div class="td">${ab.desc(r, s)}</div>${r === 0 ? '<div class="tnote">Not learned. Spend a skill point (Ctrl+' + k + ' or the + button).</div>' : ''}`, el);
+      <div class="td">${ab.desc(r, s)}</div>${r === 0 ? '<div class="tnote">Not learned. Spend a skill point (Ctrl+' + g.keyLabel(k) + ' or the + button).</div>' : ''}`, el);
   }
   itemTip(it, equipped = false, extra = '') {
     const st = itemStats(it);
@@ -417,22 +428,12 @@ export class HUD {
     } else if (this.open === 'party') {
       html = `<div class="ph"><b>Party</b><span class="x" data-close>✕</span></div>${g.partyPanelHtml()}`;
     } else if (this.open === 'help') {
-      html = `<div class="ph"><b>How to play</b><span class="x" data-close>✕</span></div>${HELP_HTML}`;
+      html = `<div class="ph"><b>How to play</b><span class="x" data-close>✕</span></div>${helpHtml(g)}`;
     } else if (this.open === 'menu') {
       html = `<div class="ph"><b>Menu</b><span class="x" data-close>✕</span></div>
         <div class="menu-btns"><button data-close>Resume</button><button data-open2="party">Party / Invite</button><button data-open2="help">Controls & Mechanics</button><button data-open2="settings">Settings</button><button data-leave class="danger">Save & Leave</button></div>`;
     } else if (this.open === 'settings') {
-      const st = g.settings;
-      html = `<div class="ph"><b>Settings</b><span class="x" data-close>✕</span></div>
-        <div class="settings">
-          <label>Volume <input type="range" min="0" max="1" step="0.05" value="${st.volume}" data-set="volume"></label>
-          <label><input type="checkbox" ${st.shadows ? 'checked' : ''} data-set="shadows"> Shadows</label>
-          <label><input type="checkbox" ${st.bloom ? 'checked' : ''} data-set="bloom"> Bloom (glow)</label>
-          <label>Resolution scale <input type="range" min="0.5" max="2" step="0.25" value="${st.pixelRatio}" data-set="pixelRatio"> <span>${st.pixelRatio}x</span></label>
-          <label>Frame cap <select data-set="fpsCap">${[0, 60, 120, 144, 240].map((v) => `<option value="${v}" ${+st.fpsCap === v ? 'selected' : ''}>${v ? v + ' fps' : 'Unlimited (vsync)'}</option>`).join('')}</select></label>
-          <label><input type="checkbox" ${st.showFps ? 'checked' : ''} data-set="showFps"> Show FPS / ping</label>
-          <label><input type="checkbox" ${st.edgeTele ? 'checked' : ''} data-set="edgeTele"> High-contrast telegraph edges</label>
-        </div>`;
+      html = `<div class="ph"><b>Settings</b><span class="x" data-close>✕</span></div><div class="settings" id="settings-root"></div>`;
     }
     p.innerHTML = html;
     p.className = 'panel-' + this.open;
@@ -455,18 +456,19 @@ export class HUD {
     p.querySelectorAll('[data-reforge]').forEach((b) => b.addEventListener('click', () => { this.reforgeMode = !this.reforgeMode; this.renderPanel(); }));
     p.querySelectorAll('[data-rest]').forEach((b) => b.addEventListener('click', () => { g.cmd({ c: 'rest', id: +b.dataset.rest }); this.close(); }));
     p.querySelectorAll('[data-travel]').forEach((b) => b.addEventListener('click', () => { g.cmd({ c: 'travel', id: this.shrine.id, to: b.dataset.travel }); this.close(); }));
-    p.querySelectorAll('[data-set]').forEach((el) => el.addEventListener('input', () => { const k = el.dataset.set; const v = el.type === 'checkbox' ? el.checked : el.value; g.applySetting(k, v); if (el.type === 'range' && k === 'pixelRatio') el.nextElementSibling.textContent = v + 'x'; }));
+    const sr = p.querySelector('#settings-root');
+    if (sr) renderSettings(sr, g.settings, (k, v) => g.applySetting(k, v));
     g.wirePartyPanel?.(p);
   }
 }
 
-const HELP_HTML = `<div class="help">
+const helpHtml = (g) => { const L = (a) => g.keyLabel(a); const ab = `${L('Q')} ${L('W')} ${L('E')} ${L('R')}`; return `<div class="help">
   <div><h4>Controls (League-style)</h4>
   <p><b>Right-click</b> ground to move · <b>Right-click</b> enemy to attack · hold to keep moving<br>
-  <b>Q W E R</b> abilities — hold to aim, release to cast (charge abilities: hold to charge)<br>
-  <b>Ctrl + Q/W/E/R</b> rank up an ability · <b>A</b> + click: attack-move · <b>S</b> stop<br>
-  <b>D</b> Flash · <b>F</b> Ember Flask · <b>B</b> recall to your shrine · <b>1–6</b> item actives<br>
-  <b>I</b> inventory · <b>C</b> character · <b>P</b> party · <b>H</b> help · <b>Enter</b> chat · <b>Esc</b> menu</p></div>
+  <b>${ab}</b> abilities — hold to aim, release to cast (charge abilities: hold to charge)<br>
+  <b>Ctrl + ${ab}</b> rank up an ability · <b>${L('amove')}</b> + click: attack-move · <b>${L('stop')}</b> stop<br>
+  <b>${L('D')}</b> Flash · <b>${L('F')}</b> Ember Flask · <b>${L('recall')}</b> recall to your shrine · <b>${L('item1')}–${L('item6')}</b> item actives<br>
+  <b>${L('inv')}</b> inventory · <b>${L('char')}</b> character · <b>${L('party')}</b> party · <b>${L('help')}</b> help · <b>${L('chat')}</b> chat · <b>Esc</b> menu (rebind keys in Settings)</p></div>
   <div><h4>Surviving</h4>
   <p>Every monster attack is <b>telegraphed</b> on the ground: <span style="color:#ff9a3a">orange</span> = quick light hit, <span style="color:#ff4a3a">red</span> = heavy hit, <span style="color:#c06aff">purple</span> = boss mechanic. Get out before the fill completes.<br>
   Hitting one monster pulls its whole pack. With 3+ monsters around you, you are <b>Surrounded</b> (+20% damage taken per extra enemy). Ranged champions in melee range are <b>Exposed</b> (+30%).<br>
@@ -480,4 +482,4 @@ const HELP_HTML = `<div class="help">
   <p>Up to 5 players. Monsters gain HP with party size. In a party you are <b>downed</b> instead of killed — an ally standing next to you for 3s revives you with no penalty. Melee champions draw more threat, so a frontliner keeps monsters off ranged allies.</p></div>
   <div><h4>Items</h4>
   <p>Common → Uncommon → Rare → Epic → Legendary, priced like League items. <b>Empowered</b> drops roll 15% higher stats. Legendaries can later be <b>Ascended</b> (endgame). Reforge items at the merchant to push them up a rarity.</p></div>
-</div>`;
+</div>`; };

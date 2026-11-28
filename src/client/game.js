@@ -18,6 +18,8 @@ import { FX, makeProjectileView, makeAreaView, makeTeleView, updateTeleView, dis
 import { Overlay } from './overlay.js';
 import { HUD } from './hud.js';
 import { sfx, setVolume } from './audio.js';
+import { actionForCode, bindsFrom, keyLabel } from './keys.js';
+import { saveSettings } from './settings.js';
 
 const CAM_OFF = new THREE.Vector3(0, 19, 11.9);
 const ray = new THREE.Raycaster();
@@ -40,11 +42,14 @@ export class ClientGame {
     this.aim = null; this.amove = false; this.rmb = false; this.rmbT = 0;
     this.hoverUnit = null; this.hoverDrop = null; this.hoverObj = null; this.selected = null;
     this.keys = new Set();
+    this.binds = bindsFrom(this.settings);
     this.posT = 0; this.fpsAcc = 0; this.fpsN = 0; this.fpsText = '';
     this.amb = { ...AMBIENCE.haven };
     this.t = 0;
     this.initRender(o.container);
-    this.worldView = new WorldView(this.world, this.scene);
+    this.worldView = new WorldView(this.world, this.scene, this.settings);
+    this.initEnvironment();
+    try { this.renderer.compile(this.scene, this.camera); } catch { /* compile lazily instead */ }
     this.fx = new FX(this.scene, this.camera); this.fx.setScale(innerHeight);
     this.overlay = new Overlay(document.getElementById('overlay'));
     this.hud = new HUD(this);
@@ -61,13 +66,13 @@ export class ClientGame {
     r.setPixelRatio(Math.min(devicePixelRatio, 2) * (+this.settings.pixelRatio || 1));
     r.setSize(innerWidth, innerHeight);
     r.shadowMap.enabled = this.settings.shadows; r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95;
     r.outputColorSpace = THREE.SRGBColorSpace;
     container.innerHTML = ''; container.appendChild(r.domElement);
     this.canvas = r.domElement;
     const sc = this.scene = new THREE.Scene();
     sc.background = new THREE.Color(0x9ec0c8);
-    sc.fog = new THREE.Fog(0x9ec0c8, 30, 75);
+    sc.fog = new THREE.Fog(0x9ec0c8, 38, 95);
     this.camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 220);
     this.hemi = new THREE.HemisphereLight(0xc8e2ff, 0x4a6a2a, 1.1); sc.add(this.hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xfff0d6, 2.4);
@@ -77,7 +82,7 @@ export class ClientGame {
     sc.add(sun); sc.add(sun.target);
     this.composer = new EffectComposer(r);
     this.composer.addPass(new RenderPass(sc, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.45, 0.82);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.5, 0.93);
     this.bloom.enabled = this.settings.bloom;
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -88,18 +93,61 @@ export class ClientGame {
     };
     addEventListener('resize', this._onResize);
   }
+  // Settings were already written into this.settings by the settings UI; apply them live.
   applySetting(k, v) {
     const s = this.settings;
-    if (k === 'volume') { s.volume = +v; setVolume(+v); }
-    if (k === 'shadows') { s.shadows = !!v; this.renderer.shadowMap.enabled = s.shadows; this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
-    if (k === 'bloom') { s.bloom = !!v; this.bloom.enabled = s.bloom; }
-    if (k === 'pixelRatio') { s.pixelRatio = +v; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * +v); this._onResize(); }
-    if (k === 'fpsCap') s.fpsCap = +v;
-    if (k === 'showFps') s.showFps = !!v;
-    if (k === 'edgeTele') s.edgeTele = !!v;
-    localStorage.setItem('ashveil_settings', JSON.stringify(s));
+    s[k] = v;
+    if (k === 'volume') setVolume(+v);
+    if (k === 'shadows') { this.renderer.shadowMap.enabled = !!v; this.scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } }); }
+    if (k === 'bloom') this.bloom.enabled = !!v;
+    if (k === 'pixelRatio') { this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * +v); this._onResize(); }
+    if (k === 'grass') this.worldView.setGrassDensity?.(+v);
+    if (k === 'lightShafts') this.worldView.setLightShafts?.(!!v);
+    if (k === 'binds') { this.binds = bindsFrom(s); this.hud.refreshKeyLabels(); }
+    saveSettings(s);
   }
 
+  // Soft sky dome baked into an environment map: gives every lit surface a gentle,
+  // colored fill light from all directions (no more flat grey shadow sides).
+  initEnvironment() {
+    const sky = new THREE.Scene();
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec3 vD; void main(){
+        float y = vD.y;
+        vec3 top = vec3(0.45, 0.66, 0.95), hor = vec3(1.0, 0.93, 0.82), bot = vec3(0.32, 0.42, 0.24);
+        vec3 c = y > 0.0 ? mix(hor, top, pow(y, 0.6)) : mix(hor, bot, pow(-y, 0.5));
+        // warm sun glow
+        float s = max(0.0, dot(vD, normalize(vec3(-0.45, 0.7, 0.4))));
+        c += vec3(1.0, 0.85, 0.6) * pow(s, 12.0) * 1.5;
+        gl_FragColor = vec4(c, 1.0); }`,
+    });
+    sky.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat));
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pm.fromScene(sky, 0.02).texture;
+    this.scene.environmentIntensity = 0.45;
+    pm.dispose();
+    this.blobGeo = new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2);
+    this.blobMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 vP; void main(){ float r = length(vP); gl_FragColor = vec4(0.05, 0.07, 0.04, pow(max(0.0, 1.0 - r), 1.6) * 0.42); }' });
+  }
+  updateWorld(dt, mv) {
+    const focus = mv ? { x: mv.rx, z: mv.rz } : { x: 0, z: 88 };
+    const push = [];
+    for (const v of this.views.values()) {
+      if (v.kind !== 'u' || (v.n.fl & FL.DEAD)) continue;
+      const d = Math.abs(v.rx - focus.x) + Math.abs(v.rz - focus.z);
+      if (d > 30) continue;
+      const r = v.isPlayer ? 0.55 : (ENEMY_DEFS[v.n.ty]?.r || 0.5);
+      push.push([v.rx, v.rz, r + 0.55, d]);
+    }
+    push.sort((a, b) => a[3] - b[3]);
+    const dir = this._sunDir || (this._sunDir = new THREE.Vector3());
+    dir.copy(this.sun.position).sub(this.sun.target.position).normalize();
+    this.worldView.update(dt, this.t, focus, push.slice(0, 10), { dir, color: this.sun.color });
+  }
   initIndicators() {
     const mk = (geo, c, op) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); m.visible = false; m.position.y = 0.07; this.scene.add(m); return m; };
     this.ind = {
@@ -148,6 +196,11 @@ export class ClientGame {
           const R = (ENEMY_DEFS[n.ty]?.r || 0.6) * 1.3 / rig.root.scale.x; ring.scale.set(R, 1, R); ring.position.y = 0.06; rig.root.add(ring);
         }
         if (n.pid) v.isPlayer = true;
+        {
+          const blobS = new THREE.Mesh(this.blobGeo, this.blobMat);
+          const R = (n.pid ? 0.65 : (ENEMY_DEFS[n.ty]?.r || 0.5) * 1.35) / rig.root.scale.x;
+          blobS.scale.set(R, 1, R); blobS.position.y = 0.04; blobS.renderOrder = 1; rig.root.add(blobS);
+        }
         break;
       }
       case 'p': v.obj = makeProjectileView(n); break;
@@ -267,6 +320,7 @@ export class ClientGame {
     if (v) v.flashT = 0.1;
     const mine = ev.src === this.myId, onMe = ev.id === this.myId;
     const y = (v ? v.height : 1.8) + 0.4;
+    if (!this.settings.dmgNumbers && !onMe) { if (mine && !ev.dot && ev.ty < 3) sfx(ev.cr ? 'crit' : 'hit', 0.6); return; }
     if (ev.ty === 3) { if (onMe || mine) this.overlay.addText(ev.x, y, ev.z, '+' + ev.a, DMG_COL[3], 14, { vy: -45 }); return; }
     if (ev.ty === 4) { if (onMe || mine) this.overlay.addText(ev.x, y, ev.z, 'Immune', '#ddd', 13); return; }
     if (onMe) {
@@ -380,35 +434,36 @@ export class ClientGame {
   }
   onKeyDown(e) {
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
-    const k = e.key.toLowerCase();
-    if (e.repeat && 'qwer'.includes(k)) return;
     if (!this.ps) return;
-    if ('qwer'.includes(k) && k.length === 1) {
-      const K = k.toUpperCase();
-      if (e.ctrlKey || e.altKey) { e.preventDefault(); this.cmd({ c: 'lvl', k: K }); sfx('ui'); return; }
-      this.beginAim(K); return;
+    if (e.code === 'Escape') { if (this.aim) this.cancelAim(); else if (this.amove) this.amove = false; else if (this.hud.open) this.hud.close(); else this.hud.toggle('menu'); return; }
+    if (e.code === 'Tab') { e.preventDefault(); return; }
+    const act = actionForCode(this.binds, e.code);
+    if (!act) return;
+    if (['Q', 'W', 'E', 'R'].includes(act)) {
+      if (e.repeat) return;
+      if (e.ctrlKey || e.altKey) { e.preventDefault(); this.cmd({ c: 'lvl', k: act }); sfx('ui'); return; }
+      this.beginAim(act); return;
     }
-    switch (k) {
-      case 'd': this.cmd({ c: 'flash', x: this.mouse.x, z: this.mouse.z }); break;
-      case 'f': this.cmd({ c: 'flask' }); break;
-      case 'b': this.cmd({ c: 'recall' }); this.me.order = null; this.me.path = null; break;
-      case 'a': this.amove = true; break;
-      case 's': this.cmd({ c: 'stop' }); this.me.order = null; this.me.path = null; break;
-      case '1': case '2': case '3': case '4': case '5': case '6': this.cmd({ c: 'item', s: +k - 1 }); break;
-      case 'i': this.hud.toggle('inv'); break;
-      case 'c': this.hud.toggle('char'); break;
-      case 'p': this.hud.toggle('party'); break;
-      case 'h': this.hud.toggle('help'); break;
-      case 'enter': e.preventDefault(); this.hud.focusChat(); break;
-      case 'escape': if (this.aim) this.cancelAim(); else if (this.amove) this.amove = false; else if (this.hud.open) this.hud.close(); else this.hud.toggle('menu'); break;
-      case 'tab': e.preventDefault(); break;
+    if (e.ctrlKey || e.metaKey) return; // leave browser shortcuts alone
+    switch (act) {
+      case 'D': this.cmd({ c: 'flash', x: this.mouse.x, z: this.mouse.z }); break;
+      case 'F': this.cmd({ c: 'flask' }); break;
+      case 'recall': this.cmd({ c: 'recall' }); this.me.order = null; this.me.path = null; break;
+      case 'amove': this.amove = true; break;
+      case 'stop': this.cmd({ c: 'stop' }); this.me.order = null; this.me.path = null; break;
+      case 'item1': case 'item2': case 'item3': case 'item4': case 'item5': case 'item6': this.cmd({ c: 'item', s: +act.slice(4) - 1 }); break;
+      case 'inv': this.hud.toggle('inv'); break;
+      case 'char': this.hud.toggle('char'); break;
+      case 'party': this.hud.toggle('party'); break;
+      case 'help': this.hud.toggle('help'); break;
+      case 'chat': e.preventDefault(); this.hud.focusChat(); break;
       default: break;
     }
   }
   onKeyUp(e) {
-    const k = e.key.toLowerCase();
-    if (this.aim && this.aim.k === k.toUpperCase()) this.releaseAim();
+    if (this.aim && this.binds[this.aim.k] === e.code) this.releaseAim();
   }
+  keyLabel(action) { return keyLabel(this.binds[action]); }
   beginAim(K) {
     const ab = abilityFor(this.champ, K, this.form); if (!ab) return;
     if (ab.type === 'passive') { this.hud.toast(`${ab.name} is passive`, 'info'); return; }
@@ -482,7 +537,7 @@ export class ClientGame {
     this.updateIndicators(dt, mv);
     this.updateCamera(dt, mv);
     this.fx.update(dt);
-    this.worldView.update(dt, this.t);
+    this.updateWorld(dt, mv);
     this.ambient(dt, mv);
     this.hud.update(dt);
     this.composer.render();
@@ -584,7 +639,7 @@ export class ClientGame {
     if (!this._cam) this._cam = new THREE.Vector3(tx, 0, tz);
     const k = 1 - Math.exp(-dt * 14);
     this._cam.x += (tx - this._cam.x) * k; this._cam.z += (tz - this._cam.z) * k;
-    const [sx, sz] = this.fx.shakeOffset();
+    const [sx, sz] = this.settings.shake ? this.fx.shakeOffset() : [0, 0];
     const cx = this._cam.x + sx, cz = this._cam.z - 1.6 + sz;
     this.camera.position.set(cx + CAM_OFF.x, CAM_OFF.y, cz + CAM_OFF.z);
     this.camera.lookAt(cx, 0, cz);
@@ -599,9 +654,9 @@ export class ClientGame {
     const lc = (cur, hex) => { const c = new THREE.Color(hex); cur.lerp(c, k); };
     lc(this.scene.fog.color, A.fog); this.scene.background.copy(this.scene.fog.color);
     lc(this.hemi.color, A.sky); lc(this.hemi.groundColor, A.ground); lc(this.sun.color, A.sun);
-    this.sun.intensity = lerp(this.sun.intensity, A.sunI, k); this.hemi.intensity = lerp(this.hemi.intensity, A.hemiI, k);
+    this.sun.intensity = lerp(this.sun.intensity, A.sunI, k); this.hemi.intensity = lerp(this.hemi.intensity, A.hemiI * 0.62, k);
     // ambient motes
-    const rate = b === 'mire' || b === 'rot' || b === 'grove' ? 14 : b === 'thorn' ? 6 : 4;
+    const rate = (b === 'mire' || b === 'rot' || b === 'grove' ? 14 : b === 'thorn' ? 7 : 6) * [0, 0.5, 1][this.settings.particles ?? 2];
     const col = b === 'rot' ? 0xc06aff : b === 'mire' ? 0x6affd8 : b === 'grove' ? 0xffe87a : b === 'thorn' ? 0xb0a060 : 0xfff4c0;
     this._mote = (this._mote || 0) + dt * rate;
     const c = new THREE.Color(col);

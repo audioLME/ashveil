@@ -4,13 +4,29 @@ import * as THREE from 'three';
 
 const geoCache = new Map();
 function G(key, make) { let g = geoCache.get(key); if (!g) { g = make(); geoCache.set(key, g); } return g; }
-const box = (w, h, d) => G(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
-const sph = (r, ws = 8, hs = 6) => G(`s${r},${ws},${hs}`, () => new THREE.SphereGeometry(r, ws, hs));
-const cyl = (rt, rb, h, s = 7) => G(`c${rt},${rb},${h},${s}`, () => new THREE.CylinderGeometry(rt, rb, h, s));
-const cone = (r, h, s = 6) => G(`k${r},${h},${s}`, () => new THREE.ConeGeometry(r, h, s));
-const cap = (r, l, s = 6) => G(`p${r},${l},${s}`, () => new THREE.CapsuleGeometry(r, l, 3, s));
-const tor = (r, t, s = 16) => G(`t${r},${t},${s}`, () => new THREE.TorusGeometry(r, t, 6, s));
-const ico = (r, d = 0) => G(`i${r},${d}`, () => new THREE.IcosahedronGeometry(r, d));
+// Smooth, rounded primitives (segment counts raised; sizes passed by callers stay the same).
+const sph = (r, ws = 8, hs = 6) => G(`s${r},${ws},${hs}`, () => new THREE.SphereGeometry(r, Math.max(14, ws * 2), Math.max(10, hs * 2)));
+const cyl = (rt, rb, h, s = 7) => G(`c${rt},${rb},${h},${s}`, () => new THREE.CylinderGeometry(rt, rb, h, Math.max(12, s * 2)));
+const cone = (r, h, s = 6) => G(`k${r},${h},${s}`, () => new THREE.ConeGeometry(r, h, Math.max(10, s * 2)));
+const cap = (r, l, s = 6) => G(`p${r},${l},${s}`, () => new THREE.CapsuleGeometry(r, l, 6, Math.max(12, s * 2)));
+const tor = (r, t, s = 16) => G(`t${r},${t},${s}`, () => new THREE.TorusGeometry(r, t, 10, Math.max(24, s * 2)));
+const ico = (r, d = 0) => G(`i${r},${d}`, () => new THREE.IcosahedronGeometry(r, Math.max(2, d)));
+// boxes get a slight bevel so nothing reads as a hard block
+const box = (w, h, d) => G(`b${w},${h},${d}`, () => roundedBox(w, h, d));
+function roundedBox(w, h, d) {
+  const r = Math.min(w, h, d) * 0.22;
+  const g = new THREE.BoxGeometry(w, h, d, 3, 3, 3);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  const hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r;
+  for (let i = 0; i < p.count; i++) {
+    v.set(p.getX(i), p.getY(i), p.getZ(i));
+    const c = new THREE.Vector3(Math.max(-hx, Math.min(hx, v.x)), Math.max(-hy, Math.min(hy, v.y)), Math.max(-hz, Math.min(hz, v.z)));
+    const dv = v.clone().sub(c); if (dv.lengthSq() > 1e-8) dv.setLength(r);
+    p.setXYZ(i, c.x + dv.x, c.y + dv.y, c.z + dv.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 
 function mats() {
   const list = [];
@@ -18,7 +34,7 @@ function mats() {
   const m = (color, o = {}) => {
     const key = color + JSON.stringify(o);
     if (cache.has(key)) return cache.get(key);
-    const mt = new THREE.MeshStandardMaterial({ color, roughness: o.rough ?? 0.72, metalness: o.metal ?? 0.08, flatShading: true,
+    const mt = new THREE.MeshStandardMaterial({ color, roughness: o.rough ?? 0.78, metalness: o.metal ?? 0.08, flatShading: false, envMapIntensity: 1.0,
       emissive: o.emissive ?? 0x000000, emissiveIntensity: o.ei ?? 1, transparent: !!o.opacity, opacity: o.opacity ?? 1 });
     mt.userData.baseEmissive = mt.emissive.clone(); mt.userData.baseEI = mt.emissiveIntensity;
     cache.set(key, mt); list.push(mt);
@@ -431,8 +447,8 @@ export function setShrineLit(g, lit) {
   const u = g.userData;
   u.crystalMat.color.set(lit ? 0xffe2a0 : 0x8a8a9a);
   u.crystalMat.emissive.set(lit ? 0xffa83a : 0x000000);
-  u.crystalMat.emissiveIntensity = lit ? 2.2 : 0;
-  u.light.intensity = lit ? 6 : 0;
+  u.crystalMat.emissiveIntensity = lit ? 1.3 : 0;
+  u.light.intensity = lit ? 2.2 : 0;
 }
 
 export function buildRemnant() {

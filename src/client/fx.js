@@ -81,8 +81,8 @@ export class FX {
     m.position.set(x, y, z); this.scene.add(m);
     this.items.push({ mesh: m, t: 0, dur, upd: (it, k) => { const r = lerp(r0, r1, 1 - Math.pow(1 - k, 2)); m.scale.set(r, 1, r); m.material.opacity = opacity * (1 - k); } });
   }
-  disc(x, z, c, r, dur = 0.35, y = 0.07, opacity = 0.6) {
-    const m = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.5), transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  disc(x, z, c, r, dur = 0.35, y = 0.07, opacity = 0.4) {
+    const m = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(0.9), transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     m.position.set(x, y, z); m.scale.set(r, 1, r); this.scene.add(m);
     this.items.push({ mesh: m, t: 0, dur, upd: (it, k) => { m.material.opacity = opacity * (1 - k); } });
   }
@@ -103,6 +103,7 @@ export class FX {
   }
   flash(x, z, c, intensity = 12, dur = 0.25, y = 1.5) {
     const L = this.lights.find((q) => q.t >= q.dur) || this.lights[0];
+    intensity *= 0.45;
     L.l.color.set(c); L.l.position.set(x, y, z); L.i0 = intensity; L.t = 0; L.dur = dur; L.l.intensity = intensity;
   }
   shake(i = 0.3, d = 0.25) { this.shakeI = Math.max(this.shakeI, i); this.shakeT = Math.max(this.shakeT, d); }
@@ -190,9 +191,9 @@ export function makeProjectileView(n) {
   const glow = new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(2.2), toneMapped: false });
   let core;
   switch (n.m) {
-    case 'rocket': core = new THREE.Mesh(pgeo.cyl, new THREE.MeshStandardMaterial({ color: 0x3a3f55, metalness: 0.6, flatShading: true })); core.scale.set(0.25, 0.25, 0.8); g.add(core); { const t = new THREE.Mesh(pgeo.sph, glow); t.scale.setScalar(0.15); t.position.z = -0.45; g.add(t); } break;
-    case 'mega': core = new THREE.Mesh(pgeo.cyl, new THREE.MeshStandardMaterial({ color: 0x8a2a3a, metalness: 0.5, flatShading: true })); core.scale.set(0.7, 0.7, 2.2); g.add(core); { const t = new THREE.Mesh(pgeo.cone, new THREE.MeshStandardMaterial({ color: 0xff4fa3, flatShading: true })); t.scale.setScalar(1.0); t.position.z = 1.5; g.add(t); const f = new THREE.Mesh(pgeo.sph, glow); f.scale.setScalar(0.45); f.position.z = -1.2; g.add(f); } break;
-    case 'boulder': core = new THREE.Mesh(pgeo.dodec, new THREE.MeshStandardMaterial({ color: 0x8a8070, flatShading: true })); core.scale.setScalar(n.s || 0.8); core.castShadow = true; g.add(core); break;
+    case 'rocket': core = new THREE.Mesh(pgeo.cyl, new THREE.MeshStandardMaterial({ color: 0x3a3f55, metalness: 0.6 })); core.scale.set(0.25, 0.25, 0.8); g.add(core); { const t = new THREE.Mesh(pgeo.sph, glow); t.scale.setScalar(0.15); t.position.z = -0.45; g.add(t); } break;
+    case 'mega': core = new THREE.Mesh(pgeo.cyl, new THREE.MeshStandardMaterial({ color: 0x8a2a3a, metalness: 0.5 })); core.scale.set(0.7, 0.7, 2.2); g.add(core); { const t = new THREE.Mesh(pgeo.cone, new THREE.MeshStandardMaterial({ color: 0xff4fa3 })); t.scale.setScalar(1.0); t.position.z = 1.5; g.add(t); const f = new THREE.Mesh(pgeo.sph, glow); f.scale.setScalar(0.45); f.position.z = -1.2; g.add(f); } break;
+    case 'boulder': core = new THREE.Mesh(pgeo.dodec, new THREE.MeshStandardMaterial({ color: 0x8a8070 })); core.scale.setScalar(n.s || 0.8); core.castShadow = true; g.add(core); break;
     case 'thorn': core = new THREE.Mesh(pgeo.cone, glow); core.scale.setScalar(0.5); g.add(core); break;
     case 'bullet': core = new THREE.Mesh(pgeo.sph, glow); core.scale.set(0.12, 0.12, 0.35); g.add(core); break;
     case 'zap': core = new THREE.Mesh(pgeo.sph, glow); core.scale.set(0.3, 0.3, 1.4); g.add(core); break;
@@ -211,14 +212,14 @@ export function makeAreaView(n) {
   const parts = {};
   switch (n.m) {
     case 'gate': {
-      const pylonM = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, metalness: 0.8, flatShading: true });
+      const pylonM = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, metalness: 0.8 });
       for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 2.4, 6), pylonM); p.position.set(s * r, 1.2, 0); g.add(p); }
       parts.plane = add(new THREE.PlaneGeometry(r * 2, 2.2), 0.45, 1.1);
       g.rotation.y = n.rot; // local x spans the gate, perpendicular to the cast direction
       break;
     }
     case 'trap': {
-      const m = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.1, 5, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6a6a70, metalness: 0.8, flatShading: true }));
+      const m = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.1, 5, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6a6a70, metalness: 0.8 }));
       m.position.y = 0.12; g.add(m);
       for (let i = 0; i < 8; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.25, 4), new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.7 })); const a = i * Math.PI / 4; t.position.set(Math.cos(a) * 0.45, 0.25, Math.sin(a) * 0.45); g.add(t); }
       parts.glow = add(new THREE.CircleGeometry(0.9, 20).rotateX(-Math.PI / 2), 0.2, 0.05);

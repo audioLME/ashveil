@@ -199,7 +199,19 @@ input:focus, select:focus { border-color: var(--gold); }
 .cgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; font-size: 13px; } .cgrid div { display: flex; justify-content: space-between; border-bottom: 1px solid #141c28; padding: 3px 0; } .cgrid span { color: var(--dim); }
 .travel { display: flex; flex-wrap: wrap; gap: 6px; } button.big { margin: 8px 0; }
 .menu-btns { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
-.settings { display: flex; flex-direction: column; gap: 12px; font-size: 13px; } .settings label { display: flex; gap: 10px; align-items: center; }
+.settings { font-size: 13px; min-width: 520px; }
+.stabs { display: flex; gap: 4px; border-bottom: 1px solid var(--gold2); margin-bottom: 12px; }
+.stabs button { border-bottom: none; padding: 7px 16px; background: #0a1018; color: var(--dim); }
+.stabs button.on { background: linear-gradient(180deg, #1e2a3a, #0a1428); color: var(--gold3); border-color: var(--gold); }
+.sbody { max-height: 56vh; overflow: auto; padding-right: 6px; }
+.srow { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 7px 4px; border-bottom: 1px solid #141c28; }
+.srow > span { color: #ddd5c4; } .srow i { color: var(--dim); font-size: 12px; } .srow .sv { min-width: 44px; text-align: right; color: var(--gold); }
+.srow input[type=range] { flex: 1; max-width: 220px; accent-color: var(--gold); } .srow input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--cyan); }
+.srow select { min-width: 170px; }
+.bgroup h5 { margin: 12px 0 4px; color: var(--gold); text-transform: uppercase; letter-spacing: 1.5px; font-size: 11px; }
+.kb { min-width: 96px; padding: 5px 10px; font-weight: 800; font-family: monospace; font-size: 13px; }
+.kb.wait { border-color: var(--cyan); color: var(--cyan); animation: pulse2 0.8s infinite; }
+@keyframes pulse2 { 50% { box-shadow: 0 0 12px #0ac8b9; } }
 .help { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; font-size: 12.8px; line-height: 1.55; color: #ddd5c4; }
 .help h4 { margin: 8px 0 4px; color: var(--gold); font-family: Cinzel, serif; }
 .roomcode { font-size: 15px; display: flex; gap: 10px; align-items: center; margin-bottom: 8px; } .roomcode b { font-size: 26px; letter-spacing: 4px; color: var(--cyan); font-family: monospace; }
