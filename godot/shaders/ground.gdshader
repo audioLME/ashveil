@@ -18,26 +18,27 @@ void fragment() {
 	float n0 = t_noise(P * 0.9) * 0.7 + t_noise(P * 2.1) * 0.3 - 0.5;
 	vec4 m = mat_at(P);
 	vec4 mac = texture(macro_tex, area_uv(P));
-	float wd = smoothstep(0.43, 0.53, m.r + n0 * 0.28);
+	float wd = smoothstep(0.36, 0.62, m.r + n0 * 0.3);
 	float ws = smoothstep(0.42, 0.52, m.g + n0 * 0.2);
-	float rim = smoothstep(0.24, 0.43, m.r + n0 * 0.28) * (1.0 - wd);
+	float rim = smoothstep(0.2, 0.4, m.r + n0 * 0.3) * (1.0 - wd);
 
-	// grass: painted blotches + brush strokes
+	// grass: painted blotches + soft brush dabs (gently elongated, low contrast)
 	float ang = mac.a * 6.2831;
 	vec2 sd = vec2(cos(ang), sin(ang));
 	vec2 q = vec2(dot(P, sd), dot(P, vec2(-sd.y, sd.x)));
-	float strokes = t_noise(vec2(q.x * 0.8, q.y * 5.0));
-	vec3 col = mac.rgb * (0.92 + strokes * 0.15);
-	col *= 1.0 - rim * 0.25;
+	float strokes = t_noise(vec2(q.x * 0.9, q.y * 2.2)) * 0.6 + t_noise(P * 2.7) * 0.4;
+	vec3 col = mac.rgb * (0.94 + (strokes - 0.5) * 0.12);
+	col *= 1.0 - rim * 0.16;
 	col *= 1.0 - m.b * 0.35; // darker soil under tall grass
 
 	if (wd > 0.002) {
-		vec3 dirt = mix(vec3(0.30, 0.19, 0.11), vec3(0.48, 0.33, 0.19), t_noise(P * 0.45));
-		dirt *= 0.92 + strokes * 0.12;
-		vec3 vr = t_voronoi(P * 1.9);
-		float peb = smoothstep(0.2, 0.1, vr.x) * step(0.8, vr.z);
-		dirt = mix(dirt, mix(vec3(0.5, 0.45, 0.38), vec3(0.64, 0.58, 0.5), vr.z), peb * 0.8);
-		dirt *= 1.0 - smoothstep(0.27, 0.2, vr.x) * step(0.8, vr.z) * 0.2 * (1.0 - peb);
+		// soft painted soil: warm browns with a few dabs of green bleeding in
+		vec3 dirt = mix(vec3(0.27, 0.17, 0.09), vec3(0.42, 0.28, 0.15), t_noise(P * 0.45) * 0.7 + t_noise(P * 1.7) * 0.3);
+		dirt *= 0.93 + strokes * 0.1;
+		vec3 vr = t_voronoi(P * 2.6);
+		float peb = smoothstep(0.16, 0.08, vr.x) * step(0.93, vr.z);
+		dirt = mix(dirt, vec3(0.5, 0.45, 0.38), peb * 0.5);
+		dirt = mix(dirt, mac.rgb * 0.8, smoothstep(0.62, 0.8, t_noise(P * 1.1)) * 0.35);
 		col = mix(col, dirt, wd);
 	}
 	if (ws > 0.002) {

@@ -5,9 +5,21 @@ uniform vec2 area_origin = vec2(-36.0, 38.0);
 uniform vec2 area_size = vec2(72.0, 68.0);
 
 float t_hash(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 19.19); return fract(p.x * p.y); }
+vec2 t_grad(vec2 p) {
+	p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+	return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+// Gradient noise in [0,1] on a slightly rotated lattice: no square/grid artefacts
+// (value noise lines up on the grid, which showed as blocky patches on the ground).
 float t_noise(vec2 p) {
-	vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(t_hash(i), t_hash(i + vec2(1.0, 0.0)), u.x), mix(t_hash(i + vec2(0.0, 1.0)), t_hash(i + vec2(1.0, 1.0)), u.x), u.y);
+	p = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p;
+	vec2 i = floor(p), f = fract(p);
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	float a = dot(t_grad(i), f);
+	float b = dot(t_grad(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
+	float c = dot(t_grad(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
+	float d = dot(t_grad(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
+	return clamp(0.5 + 0.75 * mix(mix(a, b, u.x), mix(c, d, u.x), u.y), 0.0, 1.0);
 }
 // x = distance to nearest cell point, y = second nearest, z = cell id
 vec3 t_voronoi(vec2 p) {

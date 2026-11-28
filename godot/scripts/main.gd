@@ -9,6 +9,7 @@ const GROUND_SH := preload("res://shaders/ground.gdshader")
 const FOLIAGE_SH := preload("res://shaders/foliage.gdshader")
 const POST_SH := preload("res://shaders/post.gdshader")
 const Layout = preload("res://scripts/layout.gd")
+const Flora = preload("res://scripts/flora.gd")
 
 var L: Layout
 var mat_tex: ImageTexture
@@ -35,6 +36,10 @@ var hint: Label
 var args := {}
 var frame_n := 0
 var cam_focus := Vector3.ZERO
+var zoom := 1.0
+var zoom_target := 1.0
+const ZOOM_MIN := 0.4
+const ZOOM_MAX := 1.2
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -43,6 +48,16 @@ func _ready() -> void:
 	L = Layout.new()
 	mat_tex = L.make_mat_texture()
 	macro_tex = L.make_macro_texture()
+	if args.has("dumpmat"):
+		var dimg := mat_tex.get_image()
+		dimg.save_png(ProjectSettings.globalize_path("res://shots/mat_dump.png"))
+		var traw := Image.create_empty(Layout.W, Layout.H, false, Image.FORMAT_L8)
+		for z in range(Layout.H):
+			for x in range(Layout.W):
+				var v: float = L.trail[z * Layout.W + x]
+				traw.set_pixel(x, z, Color(v, v, v))
+		traw.resize(Layout.W * 4, Layout.H * 4, Image.INTERPOLATE_NEAREST)
+		traw.save_png(ProjectSettings.globalize_path("res://shots/trail_raw.png"))
 	_build_environment()
 	_build_ground()
 	_build_grass()
@@ -65,6 +80,12 @@ func _ready() -> void:
 	apply_preset(String(args.get("preset", "dusk")))
 	if args.has("nofow"):
 		_set_fow(false)
+	zoom = float(args.get("zoom", "1")); zoom_target = zoom
+	# debug switches for isolating rendering artifacts
+	if args.has("novfog"): env.volumetric_fog_enabled = false
+	if args.has("nossao"): env.ssao_enabled = false
+	if args.has("noshadow"): sun.shadow_enabled = false
+	if args.has("noglow"): env.glow_enabled = false
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 # ---------------------------------------------------------------------------
@@ -103,19 +124,19 @@ func apply_preset(name: String) -> void:
 	var night := name == "night"
 	var dusk := name == "dusk"
 	if name == "day":
-		sun.light_color = Color(1.0, 0.94, 0.82)
-		sun.light_energy = 1.9
+		sun.light_color = Color(1.0, 0.93, 0.8)
+		sun.light_energy = 1.45
 		env.background_color = Color(0.55, 0.7, 0.78)
-		env.ambient_light_color = Color(0.62, 0.74, 0.86)
-		env.ambient_light_energy = 0.55
+		env.ambient_light_color = Color(0.55, 0.7, 0.82)
+		env.ambient_light_energy = 0.38
 		env.fog_light_color = Color(0.62, 0.74, 0.8)
 		env.fog_density = 0.004
 		env.volumetric_fog_density = 0.006
 		env.volumetric_fog_albedo = Color(0.9, 0.95, 1.0)
 		env.volumetric_fog_emission = Color(0.0, 0.0, 0.0)
-		env.adjustment_contrast = 1.05
-		env.adjustment_saturation = 1.05
-		env.tonemap_exposure = 1.0
+		env.adjustment_contrast = 1.1
+		env.adjustment_saturation = 1.15
+		env.tonemap_exposure = 0.95
 		player_light.light_energy = 0.6
 		post_mat.set_shader_parameter("vignette", 0.35)
 		post_mat.set_shader_parameter("fow_dark", 0.55)
@@ -141,7 +162,7 @@ func apply_preset(name: String) -> void:
 	rain.emitting = night
 	motes.emitting = not (name == "day")
 	if hint:
-		hint.text = "Right-click: move   1 Day · 2 Dusk · 3 Night+rain   V fog of war (%s)   [%s]" % ["on" if fow else "off", name]
+		hint.text = "Right-click: move   Wheel: zoom   1 Day · 2 Dusk · 3 Night+rain   V fog of war (%s)   [%s]" % ["on" if fow else "off", name]
 
 # ---------------------------------------------------------------------------
 # Ground, grass, trees
@@ -210,7 +231,16 @@ func _grass_material(root_mul: float, tip_mul: float, backlight: float) -> Shade
 	grass_mats.append(m)
 	return m
 
+var flora
+
 func _build_grass() -> void:
+	if args.has("nograss"):
+		return
+	flora = Flora.new(self, L, mat_tex, macro_tex)
+	flora.build()
+	grass_mats = flora.grass_mats
+
+func _build_grass_legacy() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 501
 	var normal_xf: Array = []
 	var brush_xf: Array = []
@@ -660,6 +690,11 @@ func _ground_point(screen: Vector2) -> Variant:
 	return Plane(Vector3.UP, 0.0).intersects_ray(from, dir)
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_target = clampf(zoom_target * 0.9, ZOOM_MIN, ZOOM_MAX)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_target = clampf(zoom_target / 0.9, ZOOM_MIN, ZOOM_MAX)
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_1: apply_preset("day")
@@ -696,8 +731,10 @@ func _process(dt: float) -> void:
 	body.position.y = (abs(sin(Time.get_ticks_msec() * 0.012)) * 0.05) if moving else sin(Time.get_ticks_msec() * 0.002) * 0.01
 	# camera: locked LoL-style angle, smoothly following the champion
 	cam_focus = cam_focus.lerp(player.position, clampf(dt * 12.0, 0.0, 1.0)) if frame_n > 2 else player.position
-	var focus := cam_focus + Vector3(0, 0, -1.6)
-	cam.position = focus + Vector3(0, 19.0, 11.9)
+	# 45° camera; mouse wheel zooms smoothly between a close-up and a wider view
+	zoom = lerpf(zoom, zoom_target, clampf(dt * 10.0, 0.0, 1.0))
+	var focus := cam_focus + Vector3(0, 0, -0.8)
+	cam.position = focus + Vector3(0, 18.5, 18.5) * zoom
 	cam.look_at(focus, Vector3.UP)
 	motes.position = player.position + Vector3(0, 1.5, -2)
 	rain.position = player.position + Vector3(0, 12, -2)

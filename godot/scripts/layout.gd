@@ -139,7 +139,45 @@ func add_brush(c: Vector2, r: float) -> void:
 			if p.distance_to(c) < r + noise.get_noise_2dv(p * 2.0) * 0.6:
 				brush[i] = id
 
+const HI := 4                       # data texture texels per world unit
+var dirt_hi := PackedFloat32Array() # high-res dirt (trails + patches), shared by ground & flora
+
+static func _bilerp(arr: PackedFloat32Array, w: int, h: int, fx: float, fz: float) -> float:
+	fx = clampf(fx, 0.0, w - 1.001); fz = clampf(fz, 0.0, h - 1.001)
+	var ix := int(fx); var iz := int(fz)
+	var tx := fx - ix; var tz := fz - iz
+	return lerpf(lerpf(arr[iz * w + ix], arr[iz * w + ix + 1], tx), lerpf(arr[(iz + 1) * w + ix], arr[(iz + 1) * w + ix + 1], tx), tz)
+
+## Soft dirt amount at a world position (trails, patches, camp wear).
+func dirt_at(x: float, z: float) -> float:
+	return _bilerp(dirt_hi, W * HI, H * HI, (x - ORIGIN.x) * HI - 0.5, (z - ORIGIN.y) * HI - 0.5)
+
+## Cells from a walkable cell to the nearest wall/forest.
+func dist_to_wall(cx: int, cz: int) -> int:
+	return wall_dist[cz * W + cx]
+
+var wall_dist := PackedInt32Array()
+
 func compute_distance() -> void:
+	wall_dist.resize(W * H)
+	wall_dist.fill(999)
+	var wq: Array[int] = []
+	for i in range(W * H):
+		if walk[i] == 0:
+			wall_dist[i] = 0
+			wq.append(i)
+	var wh := 0
+	while wh < wq.size():
+		var i := wq[wh]; wh += 1
+		var x := i % W
+		var z := i / W
+		var nd := wall_dist[i] + 1
+		if nd > 12:
+			continue
+		for j in [i - 1 if x > 0 else -1, i + 1 if x < W - 1 else -1, i - W if z > 0 else -1, i + W if z < H - 1 else -1]:
+			if j >= 0 and wall_dist[j] > nd:
+				wall_dist[j] = nd
+				wq.append(j)
 	dist_walk.fill(999)
 	var q: Array[int] = []
 	for i in range(W * H):
@@ -196,13 +234,28 @@ func make_mat_texture() -> ImageTexture:
 	var bt := _blur(trail, W, H, 1)
 	var bs := _blur(stone, W, H, 1)
 	var bb := _blur(br, W, H, 1)
-	var data := PackedByteArray(); data.resize(W * H * 4)
-	for i in range(W * H):
-		data[i * 4] = int(clampf(bt[i], 0.0, 1.0) * 255.0)
-		data[i * 4 + 1] = int(clampf(bs[i], 0.0, 1.0) * 255.0)
-		data[i * 4 + 2] = int(clampf(bb[i], 0.0, 1.0) * 255.0)
-		data[i * 4 + 3] = int(clampf(bw[i], 0.0, 1.0) * 255.0)
-	return ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, data))
+	# Evaluated per texel at 4x resolution: the smooth per-cell layers are
+	# interpolated, and the scattered dirt patches come straight from continuous
+	# noise, so every edge is round instead of following the 1-unit grid.
+	var pn := FastNoiseLite.new(); pn.seed = 77; pn.frequency = 0.17; pn.fractal_octaves = 3
+	var WH := W * HI
+	var HH := H * HI
+	dirt_hi.resize(WH * HH)
+	var img := Image.create_empty(WH, HH, false, Image.FORMAT_RGBAH) # 16-bit: no banding
+	for tz in range(HH):
+		for tx in range(WH):
+			var fx := (tx + 0.5) / HI - 0.5
+			var fz := (tz + 0.5) / HI - 0.5
+			var wx := ORIGIN.x + (tx + 0.5) / HI
+			var wz := ORIGIN.y + (tz + 0.5) / HI
+			var walk_v := _bilerp(bw, W, H, fx, fz)
+			var d := _bilerp(bt, W, H, fx, fz)
+			if Vector2(wx, wz).distance_to(TOWN) > 13.0 and walk_v > 0.5:
+				var v := pn.get_noise_2d(wx, wz)
+				d = maxf(d, smoothstep(0.48, 0.64, v) * 0.8 * smoothstep(0.5, 0.9, walk_v))
+			dirt_hi[tz * WH + tx] = d
+			img.set_pixel(tx, tz, Color(clampf(d, 0.0, 1.0), clampf(_bilerp(bs, W, H, fx, fz), 0.0, 1.0), clampf(_bilerp(bb, W, H, fx, fz), 0.0, 1.0), clampf(walk_v, 0.0, 1.0)))
+	return ImageTexture.create_from_image(img)
 
 func _near_house(p: Vector2) -> bool:
 	for h in houses:
@@ -220,7 +273,7 @@ func make_macro_texture() -> ImageTexture:
 	var ang := FastNoiseLite.new(); ang.seed = 13; ang.frequency = 0.045
 	var base := Color(0.24, 0.50, 0.13)
 	var town := Color(0.30, 0.55, 0.16)
-	var img := Image.create_empty(MW, MH, false, Image.FORMAT_RGBA8)
+	var img := Image.create_empty(MW, MH, false, Image.FORMAT_RGBAH) # 16-bit: no colour banding
 	for pz in range(MH):
 		for px in range(MW):
 			var x := ORIGIN.x + px * 0.5 + 0.25
