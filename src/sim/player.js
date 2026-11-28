@@ -6,6 +6,7 @@ import { driveMove, orderRange } from './walker.js';
 import { xpReq, applyDeathPenalty, grantXp } from './progression.js';
 import { dist, faceAngle, clamp, r2 } from '../util.js';
 import { NODES, MERCHANT_POS } from './world.js';
+import { MOVE_SPEED_MULT } from '../config.js';
 
 export const BOOT_SLOT = 6;
 
@@ -45,7 +46,7 @@ export class PlayerUnit extends Unit {
     const L = this.level, le = Math.min(L, 18) - 1 + Math.max(0, L - 18) * 0.5;
     s.hp = b.hp + g.hp * le; s.mp = b.mp + g.mp * le; s.ad = b.ad + g.ad * le; s.ap = (b.ap || 0) + (g.ap || 0) * le;
     s.armor = b.armor + g.armor * le; s.mr = b.mr + g.mr * le;
-    s.as = b.as * (1 + g.as * le); s.ms = b.ms; s.range = b.range;
+    s.as = b.as * (1 + g.as * le); s.ms = b.ms * MOVE_SPEED_MULT; s.range = b.range;
     s.hpRegen = b.hpRegen + g.hpRegen * le; s.mpRegen = b.mpRegen + g.mpRegen * le;
     const it = this.eq.stats;
     for (const k in it) {

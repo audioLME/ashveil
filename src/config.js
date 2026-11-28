@@ -11,6 +11,10 @@ export const INTEREST_R = 46;          // snapshot culling radius per player
 export const LEVEL_CAP = 30;
 export const INTERP_DELAY_GUEST = 0.1; // seconds behind server for remote entities
 export const INTERP_DELAY_HOST = DT * 1.2;
+// Global movement pacing for champions and monsters alike (keeps chase/kite balance intact).
+export const MOVE_SPEED_MULT = 0.85;
+// World units/sec -> LoL-style displayed move speed (4.25 u/s shows as ~350).
+export const MS_DISPLAY = 82;
 
 // Party scaling (monster HP per extra player, shared XP bonus per member).
 export const PARTY_HP_PER_PLAYER = 0.7;

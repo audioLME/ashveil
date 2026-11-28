@@ -1,6 +1,7 @@
 // Monsters: souls-like telegraphed attacks, pack linking, threat, leashing, bosses.
 import { Unit, emptyStats, FL } from './unit.js';
 import { dist, clamp, faceAngle, angDiff, turnToward } from '../util.js';
+import { MOVE_SPEED_MULT } from '../config.js';
 
 // tier: light (orange, fast), heavy (red, slow & hurts), lethal (purple, boss mechanics)
 // kinds: melee | cone | nova | ring | circle | multi | line | charge | leap | proj | heal | summon | howl | vanish
@@ -122,7 +123,7 @@ export class EnemyUnit extends Unit {
     s.hp = d.hp * hpM;
     s.ad = d.dmg * (1 + 0.28 * (L - 1)) * (this.elite ? 1.35 : 1);
     s.armor = d.armor + 3 * (L - 1); s.mr = d.mr + 2 * (L - 1);
-    s.ms = d.ms * (this.affix === 'hasted' ? 1.25 : 1) * (this.enraged ? 1.25 : 1);
+    s.ms = d.ms * MOVE_SPEED_MULT * (this.affix === 'hasted' ? 1.25 : 1) * (this.enraged ? 1.25 : 1);
     s.apen = 0.35; // monsters partially ignore armor so tanks still respect hits
     s.hpRegen = s.hp * 0.01;
     if (this.affix === 'vengeful' && this.hp < s.hp * 0.5) s.dmgDealt += 0.3;

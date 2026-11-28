@@ -4,7 +4,7 @@ import { itemStats, itemName, itemColor, RARITIES, FAMILIES, PASSIVES, STAT_LABE
 import { ENEMY_DEFS, AFFIXES } from '../sim/enemies.js';
 import { FL } from '../sim/unit.js';
 import { NODES, BIOMES } from '../sim/world.js';
-import { HALF, MAP_N } from '../config.js';
+import { HALF, MAP_N, MS_DISPLAY } from '../config.js';
 import { escapeHtml, fmt } from '../util.js';
 import { sfx } from './audio.js';
 
@@ -13,7 +13,7 @@ const KEYS = ['Q', 'W', 'E', 'R'];
 const STAT_ROWS = [['ad', '⚔', 'Attack Damage'], ['ap', '✦', 'Ability Power'], ['armor', '⛨', 'Armor'], ['mr', '☂', 'Magic Resist'], ['as', '➶', 'Attack Speed'], ['haste', '⧗', 'Ability Haste'], ['crit', '✷', 'Critical Chance'], ['ms', '👢', 'Move Speed']];
 
 function iconStyle(colors) { return `background: radial-gradient(circle at 35% 30%, ${colors[1]}55, transparent 60%), linear-gradient(145deg, ${colors[0]}, #050a12);`; }
-function fmtStat(k, v) { if (k === 'ms') return Math.round(v * 70); if (k === 'as') return v.toFixed(2); if (PCT_STATS.has(k)) return Math.round(v * 100) + '%'; return Math.round(v); }
+function fmtStat(k, v) { if (k === 'ms') return Math.round(v * MS_DISPLAY); if (k === 'as') return v.toFixed(2); if (PCT_STATS.has(k)) return Math.round(v * 100) + '%'; return Math.round(v); }
 
 export class HUD {
   constructor(game) {
@@ -401,7 +401,7 @@ export class HUD {
       html += `<div class="sub">Left-click to equip · Right-click to ${this.open === 'shop' ? 'sell' : 'destroy (hold Shift)'} · Gold: <b>${fmt(c.gold)}</b></div>${bagHtml()}`;
     } else if (this.open === 'char') {
       const s = ps.st;
-      const rows = [['Health', s.hp], ['Attack Damage', s.ad], ['Ability Power', s.ap], ['Armor', s.armor + ` (${Math.round(100 - 10000 / (100 + s.armor))}% DR)`], ['Magic Resist', s.mr + ` (${Math.round(100 - 10000 / (100 + s.mr))}% DR)`], ['Attack Speed', s.as.toFixed(2)], ['Critical Chance', Math.round(s.crit * 100) + '%'], ['Critical Damage', Math.round(s.critDmg * 100) + '%'], ['Ability Haste', s.haste], ['Life Steal', Math.round(s.ls * 100) + '%'], ['Omnivamp', Math.round(s.omni * 100) + '%'], ['Armor Pen', Math.round(s.apen * 100) + '%'], ['Magic Pen', Math.round(s.mpen * 100) + '%'], ['Tenacity', Math.round(s.tenacity * 100) + '%'], ['Heal & Shield Power', Math.round(s.hsp * 100) + '%'], ['Move Speed', Math.round(s.ms * 70)], ['Attack Range', Math.round(s.range * 100)]];
+      const rows = [['Health', s.hp], ['Attack Damage', s.ad], ['Ability Power', s.ap], ['Armor', s.armor + ` (${Math.round(100 - 10000 / (100 + s.armor))}% DR)`], ['Magic Resist', s.mr + ` (${Math.round(100 - 10000 / (100 + s.mr))}% DR)`], ['Attack Speed', s.as.toFixed(2)], ['Critical Chance', Math.round(s.crit * 100) + '%'], ['Critical Damage', Math.round(s.critDmg * 100) + '%'], ['Ability Haste', s.haste], ['Life Steal', Math.round(s.ls * 100) + '%'], ['Omnivamp', Math.round(s.omni * 100) + '%'], ['Armor Pen', Math.round(s.apen * 100) + '%'], ['Magic Pen', Math.round(s.mpen * 100) + '%'], ['Tenacity', Math.round(s.tenacity * 100) + '%'], ['Heal & Shield Power', Math.round(s.hsp * 100) + '%'], ['Move Speed', Math.round(s.ms * MS_DISPLAY)], ['Attack Range', Math.round(s.range * 100)]];
       html = `<div class="ph"><b>${escapeHtml(c.name)} — ${g.champ.name}, ${g.champ.title}</b><span class="x" data-close>✕</span></div>
         <div class="cgrid">${rows.map(([a, b]) => `<div><span>${a}</span><b>${typeof b === 'number' ? Math.round(b) : b}</b></div>`).join('')}</div>
         <div class="sub">Level ${ps.lv} · Kills ${ps.kills} · Deaths ${ps.deaths} · Momentum ${ps.mom}/6 ${g.champ.id === 'ozric' ? `· Hex Fragments ${ps.frag}/80` : ''}</div>
