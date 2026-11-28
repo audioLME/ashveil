@@ -1,7 +1,7 @@
 // Stylized bark: painted vertex colours with a soft toon light ramp.
 // Uses the same locked projection as the leaves so branches stay inside the canopy.
 shader_type spatial;
-render_mode specular_disabled;
+render_mode specular_disabled, cull_disabled;
 #include "res://shaders/canopy_lock.gdshaderinc"
 
 void vertex() {

@@ -147,18 +147,54 @@ func broadleaf_mesh(leaf_mat: Material, bark_mat: Material, seed_v: int) -> Arra
 		var cpos := top + Vector3(cos(a) * rng.randf_range(0.7, 1.0), rng.randf_range(0.45, 1.0), sin(a) * rng.randf_range(0.7, 1.0))
 		_limb(bark, top - Vector3(0, 0.3, 0), cpos, 0.11, 0.05, bcol, 5)
 		clusters.append([cpos, rng.randf_range(0.7, 0.95)])
+	# Crown = solid dark core blob per cluster + one shell of spaced leaf cards on its
+	# surface. (A volume of hundreds of overlapping cards had ~30 layers per pixel, many
+	# at nearly the same depth, so the visible leaves reshuffled at the slightest change.)
+	var placed: Array = []
 	for cl in clusters:
 		var cc: Vector3 = cl[0]
 		var r: float = cl[1]
-		var n := int(80 * r * r)
+		_blob(bark, cc, r * 0.82, canopy, Color("2e5e2a").srgb_to_linear())
+		var n := int(46 * r * r)
 		for k in range(n):
-			var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.75, 1), rng.randf_range(-1, 1)).normalized()
-			var shell := sqrt(rng.randf_range(0.3, 1.0))
-			var p := cc + d * r * shell
-			# ambient occlusion: cards deep inside or under the crown are darker
-			var ao := clampf(0.1 + 0.6 * shell + (p.y - canopy.y) * 0.3, 0.0, 1.0)
-			_card(leaves, p, canopy, rng.randf_range(0.65, 0.95), ao, rng.randi() % 3)
+			var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.45, 1), rng.randf_range(-1, 1)).normalized()
+			var p := cc + d * r * rng.randf_range(0.86, 1.0)
+			if not _spaced(placed, p, 0.26):
+				continue
+			placed.append(p)
+			var ao := clampf(0.45 + 0.4 * d.y + (p.y - canopy.y) * 0.15, 0.0, 1.0)
+			_card(leaves, p, canopy, rng.randf_range(0.7, 0.95), ao, rng.randi() % 3)
 	return _build(bark, leaves, bark_mat, leaf_mat)
+
+## True when p is at least min_d away from every already placed card centre.
+func _spaced(placed: Array, p: Vector3, min_d: float) -> bool:
+	for q in placed:
+		if p.distance_squared_to(q) < min_d * min_d:
+			return false
+	return true
+
+## Low-poly lumpy sphere (the dark inner crown), normals pointing away from the canopy
+## centre like the leaf cards, so it lights the same way.
+func _blob(A: Arr, c: Vector3, r: float, canopy: Vector3, col: Color) -> void:
+	var rings := 6
+	var segs := 9
+	var first := A.v.size()
+	for i in range(rings + 1):
+		var th := PI * i / rings
+		for j in range(segs + 1):
+			var ph := TAU * j / segs
+			var d := Vector3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph))
+			var lump := 1.0 + 0.12 * sin(ph * 3.0 + c.x * 5.0) * sin(th * 2.0 + c.z * 3.0)
+			var p := c + d * r * lump * Vector3(1.0, 0.85, 1.0)
+			A.v.append(p)
+			A.n.append((p - canopy).normalized())
+			A.c.append(Color(col.r, col.g, col.b, 1.0))
+			A.uv.append(Vector2(float(j) / segs, float(i) / rings)); A.uv2.append(Vector2.ZERO)
+	for i in range(rings):
+		for j in range(segs):
+			var a := first + i * (segs + 1) + j
+			var b := a + segs + 1
+			A.idx.append_array([a, a + 1, b, a + 1, b + 1, b])
 
 func pine_mesh(leaf_mat: Material, bark_mat: Material, seed_v: int) -> ArrayMesh:
 	rng.seed = seed_v
