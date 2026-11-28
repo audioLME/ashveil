@@ -354,7 +354,8 @@ func _tree_mesh(kind: String, leaf: Color, trunk: Color, seed: int) -> ArrayMesh
 	return _merge(parts)
 
 func _build_trees() -> void:
-	if args.has("notrees"):
+	# trees are off until replacement models are chosen; --trees brings the old ones back
+	if not args.has("trees"):
 		return
 	var rng := RandomNumberGenerator.new(); rng.seed = 99
 	var kinds := [
