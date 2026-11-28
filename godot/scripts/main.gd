@@ -731,10 +731,10 @@ func _process(dt: float) -> void:
 	body.position.y = (abs(sin(Time.get_ticks_msec() * 0.012)) * 0.05) if moving else sin(Time.get_ticks_msec() * 0.002) * 0.01
 	# camera: locked LoL-style angle, smoothly following the champion
 	cam_focus = cam_focus.lerp(player.position, clampf(dt * 12.0, 0.0, 1.0)) if frame_n > 2 else player.position
-	# 45° camera; mouse wheel zooms smoothly between a close-up and a wider view
+	# League-style 60° camera; mouse wheel zooms smoothly between a close-up and a wider view
 	zoom = lerpf(zoom, zoom_target, clampf(dt * 10.0, 0.0, 1.0))
-	var focus := cam_focus + Vector3(0, 0, -0.8)
-	cam.position = focus + Vector3(0, 18.5, 18.5) * zoom
+	var focus := cam_focus + Vector3(0, 0, -1.2)
+	cam.position = focus + Vector3(0, sin(deg_to_rad(60.0)), cos(deg_to_rad(60.0))) * 25.0 * zoom
 	cam.look_at(focus, Vector3.UP)
 	motes.position = player.position + Vector3(0, 1.5, -2)
 	rain.position = player.position + Vector3(0, 12, -2)
