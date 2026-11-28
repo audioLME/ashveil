@@ -41,76 +41,87 @@ export const NOISE_GLSL = /* glsl */ `
   }
   uniform sampler2D tMat;   // r dirt, g stone/gravel, b sand, a water depth
   uniform sampler2D tCol;   // rgb grass tint, a walkable (soft)
+  uniform sampler2D tMacro; // rgb painted grass colour (blotches pre-baked), a stroke angle
   vec2 tUv(vec2 xz) { return (xz + ${HALF.toFixed(1)}) / ${MAP_N.toFixed(1)}; }
   vec4 tMatAt(vec2 xz) {
-    vec2 w = vec2(tFbm(xz * 0.21), tFbm(xz * 0.21 + 13.7)) - 0.5;
-    return texture2D(tMat, tUv(xz + w * 1.4));
+    vec2 w = vec2(tNoise(xz * 0.21), tNoise(xz * 0.21 + 13.7)) - 0.5;
+    return texture2D(tMat, tUv(xz + w * 1.6));
   }
 `;
 
+// Per-pixel cost matters here (this runs on every ground pixel, every frame):
+// the expensive large-scale painting is pre-baked into tMacro, and the costly
+// pebble/gravel/tile patterns only run where those materials actually appear.
 const GROUND_FRAG = /* glsl */ `
-  float n0 = tFbm(P * 0.9) - 0.5;
+  float n0 = tNoise(P * 0.9) * 0.7 + tNoise(P * 2.1) * 0.3 - 0.5;
   vec4 m = tMatAt(P);
   vec4 c = texture2D(tCol, tUv(P));
+  vec4 mac = texture2D(tMacro, tUv(P));
 
-  // ---- grass: painted blotches + brush strokes ----
-  float big = tFbm(P * 0.055), mid = tFbm(P * 0.21 + 3.0);
-  float ang = tFbm(P * 0.045) * 6.2831;
-  vec2 sd = vec2(cos(ang), sin(ang));
-  vec2 q = vec2(dot(P, sd), dot(P, vec2(-sd.y, sd.x)));
-  float strokes = tNoise(vec2(q.x * 0.8, q.y * 5.0));
-  vec3 grass = c.rgb * (0.8 + big * 0.38);
-  grass = mix(grass, grass * vec3(1.28, 1.2, 0.72), smoothstep(0.58, 0.82, mid) * 0.55);
-  grass = mix(grass, grass * vec3(0.72, 0.88, 0.98), smoothstep(0.42, 0.12, mid) * 0.4);
-  grass *= 0.92 + strokes * 0.15;
-
-  // ---- dirt with pebbles ----
-  vec3 dirt = mix(vec3(0.30, 0.19, 0.11), vec3(0.48, 0.33, 0.19), tFbm(P * 0.45));
-  dirt *= 0.92 + strokes * 0.12;
-  vec3 vr = tVoronoi(P * 1.9);
-  float peb = smoothstep(0.2, 0.1, vr.x) * step(0.8, vr.z);
-  dirt = mix(dirt, mix(vec3(0.5, 0.45, 0.38), vec3(0.64, 0.58, 0.5), vr.z), peb * 0.8);
-  dirt *= 1.0 - smoothstep(0.27, 0.2, vr.x) * step(0.8, vr.z) * 0.2 * (1.0 - peb);
-
-  // ---- stone: plaza tiles near town, gravel elsewhere ----
-  float tileZone = 1.0 - smoothstep(10.0, 11.0, length(P - uTown));
-  vec2 tp = P * 0.95; tp.x += step(1.0, mod(floor(tp.y), 2.0)) * 0.5;
-  vec2 tf = fract(tp), tid = floor(tp);
-  float mortar = smoothstep(0.03, 0.07, tf.x) * smoothstep(0.97, 0.93, tf.x) * smoothstep(0.03, 0.07, tf.y) * smoothstep(0.97, 0.93, tf.y);
-  vec3 tile = mix(vec3(0.62, 0.58, 0.5), vec3(0.78, 0.73, 0.62), tHash(tid)) * (0.9 + tNoise(P * 3.0) * 0.15);
-  tile *= 1.0 + (smoothstep(0.25, 0.05, tf.y) - smoothstep(0.75, 0.95, tf.y)) * 0.08;
-  tile = mix(vec3(0.33, 0.3, 0.26), tile, mortar);
-  vec3 gv = tVoronoi(P * 4.2);
-  vec3 gravel = mix(vec3(0.45, 0.44, 0.42), vec3(0.68, 0.66, 0.6), gv.z) * (0.75 + 0.25 * smoothstep(0.0, 0.35, gv.y - gv.x));
-  vec3 stone = mix(gravel, tile, tileZone);
-
-  // ---- sand with soft ripples ----
-  vec3 sand = vec3(0.86, 0.76, 0.55) * (0.9 + 0.14 * tFbm(P * 0.6));
-  sand *= 1.0 + sin(dot(P, vec2(0.55, 0.83)) * 5.0 + tFbm(P * 0.4) * 6.0) * 0.035;
-
-  // ---- composite with crisp, painted edges ----
   float wd = smoothstep(0.43, 0.53, m.r + n0 * 0.28);
   float ws = smoothstep(0.42, 0.52, m.g + n0 * 0.2);
   float wsa = smoothstep(0.36, 0.5, m.b + n0 * 0.25);
-  vec3 col = grass;
-  float rim = smoothstep(0.24, 0.43, m.r + n0 * 0.28) * (1.0 - wd);   // darker trail edge on the grass side
-  col *= 1.0 - rim * 0.22;
-  col = mix(col, sand, wsa);
-  col = mix(col, dirt, wd);
-  col = mix(col, stone, ws);
+  float rim = smoothstep(0.24, 0.43, m.r + n0 * 0.28) * (1.0 - wd);
+
+  // ---- grass: pre-painted blotches + brush strokes ----
+  float ang = mac.a * 6.2831;
+  vec2 sd = vec2(cos(ang), sin(ang));
+  vec2 q = vec2(dot(P, sd), dot(P, vec2(-sd.y, sd.x)));
+  float strokes = tNoise(vec2(q.x * 0.8, q.y * 5.0));
+  vec3 col = mac.rgb * (0.92 + strokes * 0.15);
+  col *= 1.0 - rim * 0.22;   // darker painted edge where grass meets a trail
+
+  // ---- sand with soft ripples ----
+  if (wsa > 0.002) {
+    float sn = tNoise(P * 0.5);
+    vec3 sand = vec3(0.86, 0.76, 0.55) * (0.9 + 0.14 * sn);
+    sand *= 1.0 + sin(dot(P, vec2(0.55, 0.83)) * 5.0 + sn * 6.0) * 0.035;
+    col = mix(col, sand, wsa);
+  }
+  // ---- dirt with pebbles ----
+  if (wd > 0.002) {
+    vec3 dirt = mix(vec3(0.30, 0.19, 0.11), vec3(0.48, 0.33, 0.19), tNoise(P * 0.45));
+    dirt *= 0.92 + strokes * 0.12;
+    vec3 vr = tVoronoi(P * 1.9);
+    float peb = smoothstep(0.2, 0.1, vr.x) * step(0.8, vr.z);
+    dirt = mix(dirt, mix(vec3(0.5, 0.45, 0.38), vec3(0.64, 0.58, 0.5), vr.z), peb * 0.8);
+    dirt *= 1.0 - smoothstep(0.27, 0.2, vr.x) * step(0.8, vr.z) * 0.2 * (1.0 - peb);
+    col = mix(col, dirt, wd);
+  }
+  // ---- stone: plaza tiles near town, gravel elsewhere ----
+  if (ws > 0.002) {
+    float tileZone = 1.0 - smoothstep(10.0, 11.0, length(P - uTown));
+    vec3 stone;
+    if (tileZone > 0.5) {
+      vec2 tp = P * 0.95; tp.x += step(1.0, mod(floor(tp.y), 2.0)) * 0.5;
+      vec2 tf = fract(tp), tid = floor(tp);
+      float mortar = smoothstep(0.03, 0.07, tf.x) * smoothstep(0.97, 0.93, tf.x) * smoothstep(0.03, 0.07, tf.y) * smoothstep(0.97, 0.93, tf.y);
+      vec3 tile = mix(vec3(0.62, 0.58, 0.5), vec3(0.78, 0.73, 0.62), tHash(tid)) * (0.9 + tNoise(P * 3.0) * 0.15);
+      tile *= 1.0 + (smoothstep(0.25, 0.05, tf.y) - smoothstep(0.75, 0.95, tf.y)) * 0.08;
+      stone = mix(vec3(0.33, 0.3, 0.26), tile, mortar);
+    } else {
+      vec3 gv = tVoronoi(P * 4.2);
+      stone = mix(vec3(0.45, 0.44, 0.42), vec3(0.68, 0.66, 0.6), gv.z) * (0.75 + 0.25 * smoothstep(0.0, 0.35, gv.y - gv.x));
+    }
+    col = mix(col, stone, ws);
+  }
 
   // forest floor under the canopy + ambient occlusion along the walls
   float walk = c.a;
-  vec3 forest = c.rgb * vec3(0.42, 0.46, 0.4) * (0.75 + 0.5 * tFbm(P * 0.7));
-  forest = mix(forest, vec3(0.3, 0.22, 0.14) * 0.7, smoothstep(0.6, 0.8, tFbm(P * 1.3)) * 0.5);
-  col = mix(forest, col, smoothstep(0.2, 0.55, walk + n0 * 0.15));
+  if (walk < 0.95) {
+    float fn = tNoise(P * 0.7);
+    vec3 forest = c.rgb * vec3(0.42, 0.46, 0.4) * (0.75 + 0.5 * fn);
+    forest = mix(forest, vec3(0.21, 0.15, 0.1), smoothstep(0.6, 0.8, tNoise(P * 1.3)) * 0.5);
+    col = mix(forest, col, smoothstep(0.2, 0.55, walk + n0 * 0.15));
+  }
   col *= mix(0.62, 1.0, smoothstep(0.15, 0.9, walk));
 
   // wet river bed
   col = mix(col, col * vec3(0.5, 0.72, 0.78), smoothstep(0.0, 0.35, m.a));
 
   // drifting cloud shadows (Genshin-style sky movement)
-  float cl = tFbm(P * 0.03 + uTime * vec2(0.012, 0.006));
+  vec2 cp = P * 0.03 + uTime * vec2(0.012, 0.006);
+  float cl = tNoise(cp) * 0.65 + tNoise(cp * 2.3 + 7.0) * 0.35;
   col *= 1.0 - smoothstep(0.52, 0.78, cl) * uCloud;
 
   diffuseColor.rgb = col;
@@ -118,7 +129,7 @@ const GROUND_FRAG = /* glsl */ `
 
 export function makeGroundMaterial(tex) {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  const uniforms = { tMat: { value: tex.mat }, tCol: { value: tex.col }, uTime: { value: 0 }, uTown: { value: new THREE.Vector2(HAVEN_FOUNTAIN.x, HAVEN_FOUNTAIN.z - 1) }, uCloud: { value: 0.16 } };
+  const uniforms = { tMat: { value: tex.mat }, tCol: { value: tex.col }, tMacro: { value: tex.macro }, uTime: { value: 0 }, uTown: { value: new THREE.Vector2(HAVEN_FOUNTAIN.x, HAVEN_FOUNTAIN.z - 1) }, uCloud: { value: 0.16 } };
   mat.userData.uniforms = uniforms;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -136,7 +147,7 @@ export function makeGroundMaterial(tex) {
 export function makeWaterMaterial(tex) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tMat: { value: null }, tCol: { value: null }, uTime: { value: 0 } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tMat: { value: null }, tCol: { value: null }, tMacro: { value: null }, uTime: { value: 0 } }]),
     vertexShader: /* glsl */ `
       #include <common>
       #include <fog_pars_vertex>
@@ -155,10 +166,12 @@ export function makeWaterMaterial(tex) {
       ${NOISE_GLSL}
       void main() {
         vec2 P = vP;
-        float depth = texture2D(tMat, tUv(P + (vec2(tFbm(P * 0.3), tFbm(P * 0.3 + 5.0)) - 0.5) * 0.8)).a;
+        // cheap early-out: most of this full-map plane is dry land
+        if (texture2D(tMat, tUv(P)).a < 0.008) discard;
+        float depth = texture2D(tMat, tUv(P + (vec2(tNoise(P * 0.3), tNoise(P * 0.3 + 5.0)) - 0.5) * 0.8)).a;
         if (depth < 0.04) discard;
         vec2 flow = vec2(uTime * 0.35, 0.0);
-        float rip = tFbm(vec2(P.x * 0.5, P.y * 1.6) - flow) * 0.6 + tFbm(vec2(P.x * 1.1, P.y * 2.8) - flow * 1.7) * 0.4;
+        float rip = tNoise(vec2(P.x * 0.5, P.y * 1.6) - flow) * 0.6 + tNoise(vec2(P.x * 1.1, P.y * 2.8) - flow * 1.7) * 0.4;
         vec3 shallow = vec3(0.16, 0.58, 0.56), deep = vec3(0.03, 0.2, 0.38);
         vec3 col = mix(shallow, deep, smoothstep(0.05, 0.9, depth));
         col *= 0.88 + rip * 0.25;
@@ -167,8 +180,8 @@ export function makeWaterMaterial(tex) {
         col += vec3(0.45, 0.7, 0.75) * streak * 0.12;
         // shore foam bands that breathe in and out
         float edge = 1.0 - smoothstep(0.04, 0.22, depth);
-        float band = smoothstep(0.55, 0.75, sin(depth * 38.0 - uTime * 1.6 + tFbm(P * 0.8) * 5.0) * 0.5 + 0.5) * (1.0 - smoothstep(0.1, 0.32, depth));
-        float foam = max(edge * smoothstep(0.35, 0.6, tFbm(P * 1.8 + uTime * 0.2)), band * 0.75);
+        float band = smoothstep(0.55, 0.75, sin(depth * 38.0 - uTime * 1.6 + tNoise(P * 0.8) * 5.0) * 0.5 + 0.5) * (1.0 - smoothstep(0.1, 0.32, depth));
+        float foam = max(edge * smoothstep(0.35, 0.6, tNoise(P * 1.8 + uTime * 0.2)), band * 0.75);
         col = mix(col, vec3(0.85, 0.93, 0.95), foam * 0.85);
         // twinkling sun glints
         vec3 v = tVoronoi(P * 3.0 + vec2(uTime * 0.25, 0.0));
@@ -248,8 +261,29 @@ export function bakeTerrain(world) {
     matData[i * 4] = bd[i] * 255; matData[i * 4 + 1] = bs[i] * 255; matData[i * 4 + 2] = bsa[i] * 255; matData[i * 4 + 3] = bw[i] * 255;
     colData[i * 4] = clamp(btr[i], 0, 1) * 255; colData[i * 4 + 1] = clamp(btg[i], 0, 1) * 255; colData[i * 4 + 2] = clamp(btb[i], 0, 1) * 255; colData[i * 4 + 3] = bwk[i] * 255;
   }
-  const mk = (data) => { const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
-  return { mat: mk(matData), col: mk(colData), cpu: { dirt: bd, stone: bs, sand: bsa, water: bw, walk: bwk, tr: btr, tg: btg, tb: btb } };
+  // Macro colour map (2 texels per unit): the large painted blotches, sunlit and
+  // cool patches and the brush-stroke direction, baked once instead of computed
+  // per pixel per frame. Ground AND grass read it, so they always agree.
+  const MR = N * 2, macData = new Uint8Array(MR * MR * 4);
+  const bil = (arr, x, z) => {
+    const fx = clamp(x + HALF - 0.5, 0, N - 1.001), fz = clamp(z + HALF - 0.5, 0, N - 1.001);
+    const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz;
+    return (arr[iz * N + ix] * (1 - tx) + arr[iz * N + ix + 1] * tx) * (1 - tz) + (arr[(iz + 1) * N + ix] * (1 - tx) + arr[(iz + 1) * N + ix + 1] * tx) * tz;
+  };
+  const sstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  for (let pz = 0; pz < MR; pz++) for (let px = 0; px < MR; px++) {
+    const x = px / 2 - HALF + 0.25, z = pz / 2 - HALF + 0.25;
+    const big = n.fbm(x * 0.055, z * 0.055, 3) * 0.55 + 0.5, mid = n.fbm(x * 0.21 + 3, z * 0.21, 3) * 0.55 + 0.5;
+    let r = bil(btr, x, z), g = bil(btg, x, z), b = bil(btb, x, z);
+    const k = 0.8 + clamp(big, 0, 1) * 0.38; r *= k; g *= k; b *= k;
+    const sun = sstep(0.58, 0.82, mid) * 0.55, cool = sstep(0.42, 0.12, mid) * 0.4;
+    r *= 1 + 0.28 * sun - 0.28 * cool; g *= 1 + 0.2 * sun - 0.12 * cool; b *= 1 - 0.28 * sun - 0.02 * cool;
+    const ang = n(x * 0.045 + 50, z * 0.045) * 0.5 + 0.5;
+    const o = (pz * MR + px) * 4;
+    macData[o] = clamp(r, 0, 1) * 255; macData[o + 1] = clamp(g, 0, 1) * 255; macData[o + 2] = clamp(b, 0, 1) * 255; macData[o + 3] = clamp(ang, 0, 1) * 255;
+  }
+  const mk = (data, size = N) => { const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+  return { mat: mk(matData), col: mk(colData), macro: mk(macData, MR), cpu: { dirt: bd, stone: bs, sand: bsa, water: bw, walk: bwk, tr: btr, tg: btg, tb: btb } };
 }
 
 // Small top-down image for the minimap, from the same baked data.

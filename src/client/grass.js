@@ -48,7 +48,7 @@ export function makeGrassMaterial(tex, shared, look = {}) {
   const u = shared;
   const own = { uRootMul: { value: look.root ?? 0.6 }, uTipMul: { value: look.tip ?? 1.12 }, uGlow: { value: look.glow ?? 0.45 } };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, own, { tMat: { value: tex.mat }, tCol: { value: tex.col } });
+    Object.assign(sh.uniforms, u, own, { tMat: { value: tex.mat }, tCol: { value: tex.col }, tMacro: { value: tex.macro } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float aH;
@@ -66,7 +66,7 @@ export function makeGrassMaterial(tex, shared, look = {}) {
         vec3 root = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
         float h = aH; float hm = h * h;
         // world-space wind: rolling gusts + flutter
-        float gust = tFbm(root.xz * 0.06 - uWindDir * uTime * 0.35);
+        float gust = tNoise(root.xz * 0.06 - uWindDir * uTime * 0.35);
         float sway = sin(dot(root.xz, uWindDir) * 0.45 + uTime * 1.9) * 0.35 + sin(dot(root.xz, uWindDir) * 1.3 + uTime * 3.1 + root.x) * 0.15;
         vec2 wind = uWindDir * (gust * 1.2 + sway) * uWind;
         mvPosition.xz += wind * hm * 0.55;
@@ -80,11 +80,9 @@ export function makeGrassMaterial(tex, shared, look = {}) {
           if (f > 0.0) { mvPosition.xz += (d / max(dl, 0.001)) * f * hm * 0.6; mvPosition.y -= f * h * 0.35; }
         }
         // colour: same tint as the ground, dark at the roots, sun-kissed tips
-        vec4 tc = texture2D(tCol, tUv(root.xz));
-        vec4 tm = tMatAt(root.xz);
-        float big = tFbm(root.xz * 0.055), mid = tFbm(root.xz * 0.21 + 3.0);
-        vec3 base = tc.rgb * (0.8 + big * 0.38);
-        base = mix(base, base * vec3(1.28, 1.2, 0.72), smoothstep(0.58, 0.82, mid) * 0.55);
+        // same pre-painted colour the ground uses under this clump
+        vec3 base = texture2D(tMacro, tUv(root.xz)).rgb;
+        vec4 tm = texture2D(tMat, tUv(root.xz));
         vec3 rootCol = base * uRootMul;
         vec3 tipCol = base * uTipMul + vec3(0.03, 0.035, -0.01);
         vGCol = mix(rootCol, tipCol, pow(h, 1.3));

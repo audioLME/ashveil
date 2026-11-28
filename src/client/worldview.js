@@ -212,7 +212,7 @@ export class WorldView {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP_N, MAP_N).rotateX(-Math.PI / 2), this.groundMat);
     ground.receiveShadow = true; scene.add(ground);
     this.waterMat = makeWaterMaterial(this.tex);
-    this.waterMat.uniforms.tMat.value = this.tex.mat; this.waterMat.uniforms.tCol.value = this.tex.col;
+    this.waterMat.uniforms.tMat.value = this.tex.mat; this.waterMat.uniforms.tCol.value = this.tex.col; this.waterMat.uniforms.tMacro.value = this.tex.macro;
     const water = new THREE.Mesh(new THREE.PlaneGeometry(MAP_N, MAP_N).rotateX(-Math.PI / 2), this.waterMat);
     water.position.y = 0.07; water.renderOrder = 2; scene.add(water);
     // grass

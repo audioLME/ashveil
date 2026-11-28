@@ -78,12 +78,15 @@ export class ClientGame {
     this.hemi = new THREE.HemisphereLight(0xc8e2ff, 0x4a6a2a, 1.1); sc.add(this.hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xfff0d6, 2.4);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-    const sc2 = sun.shadow.camera; sc2.left = -34; sc2.right = 34; sc2.top = 34; sc2.bottom = -34; sc2.near = 1; sc2.far = 120;
+    const sc2 = sun.shadow.camera; sc2.left = -27; sc2.right = 27; sc2.top = 27; sc2.bottom = -27; sc2.near = 1; sc2.far = 90;
     sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
     sc.add(sun); sc.add(sun.target);
     this.composer = new EffectComposer(r);
     this.composer.addPass(new RenderPass(sc, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.5, 0.93);
+    // Bloom runs at half resolution: the glow is a blur anyway, so it looks the same at ~1/4 the cost.
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.5, 0.5, 0.93);
+    const bloomSetSize = this.bloom.setSize.bind(this.bloom);
+    this.bloom.setSize = (w, h) => bloomSetSize(Math.ceil(w / 2), Math.ceil(h / 2));
     this.bloom.enabled = this.settings.bloom;
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
