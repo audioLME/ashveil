@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Ashveil</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;600;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="game"></div>
+  <canvas id="overlay"></canvas>
+  <div id="hitflash"></div>
+  <div id="hud" class="hidden"></div>
+
+  <div id="menu">
+    <div class="menubg"></div>
+
+    <section id="title" class="screen">
+      <h1 class="logo">ASHVEIL</h1>
+      <div class="tag" id="title-sub"></div>
+      <div class="tbtns">
+        <button id="btn-solo" class="big">Play Solo</button>
+        <button id="btn-host" class="big">Host Co-op</button>
+        <button id="btn-join" class="big">Join with Code</button>
+        <button id="btn-rooms" class="big">Browse Rooms</button>
+      </div>
+      <div class="err" id="title-err"></div>
+      <div class="foot">Right-click to move · QWER abilities · Up to 5 players · Every hit is telegraphed — read it, or fall.</div>
+    </section>
+
+    <section id="chars" class="screen hidden">
+      <h2><span id="chars-mode"></span> — Choose a character</h2>
+      <div id="charlist"></div>
+      <div class="row"><button data-back="#title">Back</button><button id="btn-newchar" class="primary">New Character</button></div>
+    </section>
+
+    <section id="champsel" class="screen hidden wide">
+      <h2>Choose your champion</h2>
+      <div class="cs">
+        <div id="champgrid"></div>
+        <div id="champinfo"></div>
+      </div>
+      <div class="row"><button data-back="#chars">Back</button><input id="newname" maxlength="16" placeholder="Character name" /><button id="btn-create" class="primary">Create & Play</button></div>
+    </section>
+
+    <section id="hostopts" class="screen hidden">
+      <h2>Host a co-op room</h2>
+      <div class="form">
+        <label>Room name <input id="host-name" maxlength="40" /></label>
+        <label>Max players <select id="host-max"><option>2</option><option>3</option><option>4</option><option selected>5</option></select></label>
+        <label>Password (optional) <input id="host-pass" maxlength="32" placeholder="leave empty for none" /></label>
+        <label class="chk"><input type="checkbox" id="host-public" checked /> List in the public room browser</label>
+        <p class="sub">Your browser runs the world. Friends join with the room code or invite link and bring their own characters.</p>
+      </div>
+      <div class="row"><button data-back="#chars">Back</button><button id="btn-hoststart" class="primary">Open Room</button></div>
+    </section>
+
+    <section id="joinscr" class="screen hidden">
+      <h2>Join a room</h2>
+      <div class="form">
+        <label>Room code <input id="join-code" maxlength="8" style="text-transform:uppercase" placeholder="e.g. K7QX2M" /></label>
+        <label id="join-pass-row" class="hidden">Password <input id="join-pass" maxlength="32" /></label>
+      </div>
+      <div class="err" id="join-err"></div>
+      <div class="row"><button data-back="#title">Back</button><button id="btn-joingo" class="primary">Continue</button></div>
+    </section>
+
+    <section id="rooms" class="screen hidden wide">
+      <h2>Public rooms</h2>
+      <div id="roomlist"></div>
+      <div class="row"><button data-back="#title">Back</button><button id="btn-refresh">Refresh</button></div>
+    </section>
+
+    <section id="loading" class="screen hidden">
+      <div class="spinner"></div>
+      <div id="loadmsg">Loading…</div>
+    </section>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
