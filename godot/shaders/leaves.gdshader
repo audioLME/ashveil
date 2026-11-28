@@ -3,7 +3,7 @@
 // soft toon ramp, sunlit crowns get a bright yellow-green highlight, edges glow
 // when back-lit, and the crown sways while individual cards flutter.
 shader_type spatial;
-render_mode cull_disabled, specular_disabled, alpha_to_coverage;
+render_mode cull_disabled, specular_disabled;
 
 uniform sampler2D leaf_atlas : filter_linear_mipmap, hint_default_black;
 uniform vec3 col_dark : source_color = vec3(0.12, 0.25, 0.17);
@@ -12,6 +12,9 @@ uniform vec3 col_light : source_color = vec3(0.78, 0.88, 0.42);
 // Wind is OFF: any motion made the dense overlapping leaf cards swap front/back and
 // flicker. Leave at 0 unless the canopy is rebuilt (e.g. fewer, non-overlapping cards).
 uniform float wind = 0.0;
+// Leaf wiggle (technique from FaRu85/Godot-Foliage, MIT): the leaf IMAGE rotates inside
+// its card; geometry stays still, so cards never reorder -> wind without flicker.
+uniform float wiggle = 1.0;
 uniform float wtime = 0.0; // set from the game clock (main.gd)
 uniform float highlight = 0.3;
 uniform float rim_glow = 0.25;
@@ -20,6 +23,7 @@ varying float ao;
 varying float hue;
 varying float tile;
 varying float shadow;
+varying float wpos_ph;
 
 void vertex() {
 	ao = COLOR.r;
@@ -31,13 +35,15 @@ void vertex() {
 	// together. (Independent phases made the cards of overlapping crowns slide through
 	// each other, constantly swapping which leaf is in front = flicker.)
 	float ph = root.x * 0.05 + root.z * 0.035;
+	wpos_ph = root.x * 0.25 + root.z * 0.18;
 	// whole-crown sway (slow, same for every card of a tree, so depth order is kept)
 	// rigid: every card of the crown shifts by the same amount, so overlapping cards can
 	// never swap front/back (a height-scaled sway made neighbouring leaves "pop")
 	vec3 sway = vec3(sin(wtime * 0.9 + ph), 0.0, cos(wtime * 0.7 + ph * 1.3)) * 0.06 * wind;
 	VERTEX += sway;
-	// Shadow pass detection: the shadow "camera" is somewhere else than the main one.
-	shadow = distance(INV_VIEW_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz) > 0.01 ? 1.0 : 0.0;
+	// Shadow pass detection: the sun's shadow map uses an orthographic projection,
+	// the game camera a perspective one (robust while the camera moves).
+	shadow = PROJECTION_MATRIX[3][3] > 0.5 ? 1.0 : 0.0;
 	// Cards face whatever renders them: the camera in the colour pass, the sun in the
 	// shadow pass (full-size, stable casters instead of thin slivers -> no shadow noise).
 	vec3 r = INV_VIEW_MATRIX[0].xyz;
@@ -51,14 +57,20 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 auv = UV * 0.5 + vec2(mod(tile, 2.0), floor(tile / 2.0)) * 0.5;
+	// gusts travel across the forest; each leaf adds its own small flutter
+	float gust = sin(wtime * 0.8 + wpos_ph) * 0.5 + 0.5;
+	float ang = sin(wtime * 2.2 + hue * 6.28) * (0.06 + 0.12 * gust) * wiggle;
+	vec2 luv = UV - 0.5;
+	luv = vec2(luv.x * cos(ang) - luv.y * sin(ang), luv.x * sin(ang) + luv.y * cos(ang)) + 0.5;
+	luv = clamp(luv, 0.01, 0.99); // stay inside this atlas tile
+	vec2 auv = luv * 0.5 + vec2(mod(tile, 2.0), floor(tile / 2.0)) * 0.5;
 	vec4 t = texture(leaf_atlas, auv);
-	// hard alpha cut + MSAA alpha-to-coverage: stable, smooth leaf edges (the screen
-	// space dither pattern crawled along moving leaf edges)
-	// shadow casters are fuller blobs (lower cut) so shadow-map texels don't sparkle
-	ALPHA = clamp((t.r - mix(0.3, 0.05, shadow)) / 0.4, 0.0, 1.0);
-	ALPHA_SCISSOR_THRESHOLD = 0.5;
-	ALPHA_ANTIALIASING_EDGE = 0.3;
+	// Plain hard cut with discard: stays an OPAQUE material. (Writing ALPHA, even with a
+	// scissor/alpha-to-coverage, moved the leaves into the transparent pass: drawn after
+	// the fog-of-war/vignette quad and depth-sorted per chunk -> leaves "doubled" when
+	// the camera moved. The screen-space dither crawled along moving edges.)
+	// Shadow casters are fuller blobs (lower cut) so shadow-map texels don't sparkle.
+	if (t.r < mix(0.5, 0.25, shadow)) { discard; }
 	vec3 base = mix(col_dark, col_mid, ao);
 	base *= (0.82 + 0.36 * t.g) * (0.92 + 0.16 * hue);
 	ALBEDO = base;

@@ -1,5 +1,5 @@
-﻿## Look-dev scene: Haven fountain + trail + first camp, built procedurally.
-## Controls: right-click move Â· 1 Day Â· 2 Dusk Â· 3 Night + rain Â· V toggle fog of war
+## Look-dev scene: Haven fountain + trail + first camp, built procedurally.
+## Controls: right-click move · 1 Day · 2 Dusk · 3 Night + rain · V toggle fog of war
 ## Screenshot mode (for automated look checks):
 ##   Godot --path godot -- --shot=res://shots/a.png --preset=dusk --pos=0,72 --frames=90
 extends Node3D
@@ -25,6 +25,8 @@ var moving := false
 var monsters: Array = []
 var grass_mats: Array = []
 var leaf_mats: Array = []
+const FPS_CAPS := [120, -1, 0] # -1 = half the monitor refresh rate, 0 = uncapped (vsync)
+var fps_cap_i := 0
 var wind_time := 0.0
 var post_mat: ShaderMaterial
 var vision := PackedFloat32Array()
@@ -166,7 +168,7 @@ func apply_preset(name: String) -> void:
 	rain.emitting = night
 	motes.emitting = not (name == "day")
 	if hint:
-		hint.text = "Right-click: move   Wheel: zoom   1 Day Â· 2 Dusk Â· 3 Night+rain   V fog of war (%s)   [%s]" % ["on" if fow else "off", name]
+		hint.text = "Right-click: move   Wheel: zoom   1 Day · 2 Dusk · 3 Night+rain   V fog of war (%s)   [%s]" % ["on" if fow else "off", name]
 
 # ---------------------------------------------------------------------------
 # Ground, grass, trees
@@ -741,6 +743,21 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_2: apply_preset("dusk")
 			KEY_3: apply_preset("night")
 			KEY_V: _set_fow(not fow)
+			KEY_F: # cycle the fps cap (120 / half refresh / uncapped vsync) to compare smoothness
+				fps_cap_i = (fps_cap_i + 1) % FPS_CAPS.size()
+				Engine.max_fps = _fps_cap()
+
+## A cap that doesn't divide the monitor refresh (120 on 279 Hz) shows frames for an
+## uneven 2-3 refreshes: moving detail looks doubled. Half refresh paces evenly.
+func _fps_cap() -> int:
+	var c: int = FPS_CAPS[fps_cap_i]
+	if c == -1:
+		c = int(round(DisplayServer.screen_get_refresh_rate() / 2.0))
+	return c
+
+func _fps_cap_label() -> String:
+	var c := _fps_cap()
+	return "off" if c == 0 else str(c)
 
 func _process(dt: float) -> void:
 	frame_n += 1
@@ -774,9 +791,11 @@ func _process(dt: float) -> void:
 	body.position.y = (abs(sin(Time.get_ticks_msec() * 0.012)) * 0.05) if moving else sin(Time.get_ticks_msec() * 0.002) * 0.01
 	# camera: locked LoL-style angle, smoothly following the champion
 	cam_focus = cam_focus.lerp(player.position, clampf(dt * 12.0, 0.0, 1.0)) if frame_n > 2 else player.position
-	# League-style 60Â° camera; mouse wheel zooms smoothly between a close-up and a wider view
+	# League-style 60° camera; mouse wheel zooms smoothly between a close-up and a wider view
 	zoom = lerpf(zoom, zoom_target, clampf(dt * 10.0, 0.0, 1.0))
 	var focus := cam_focus + Vector3(0, 0, -1.2)
+	if args.has("pan"): # debug: slide the camera sideways (units/s) to test motion artefacts
+		focus.x += float(args["pan"]) * frame_n / 120.0
 	cam.position = focus + Vector3(0, sin(deg_to_rad(60.0)), cos(deg_to_rad(60.0))) * 25.0 * zoom
 	cam.look_at(focus, Vector3.UP)
 	motes.position = player.position + Vector3(0, 1.5, -2)
@@ -826,7 +845,7 @@ func _process(dt: float) -> void:
 		vision_t = 0.05
 		_update_vision(0.05, frame_n < 3)
 	if hint and frame_n % 15 == 0:
-		hint.text = hint.text.split("   FPS")[0] + "   FPS %d" % Engine.get_frames_per_second()
+		hint.text = hint.text.split("   FPS")[0] + "   FPS %d   F cap: %s" % [Engine.get_frames_per_second(), _fps_cap_label()]
 	if args.has("shot"):
 		# --burst=N saves N consecutive frames (_0.._N-1) to check for flicker
 		var f0 := int(args.get("frames", "90"))
