@@ -11,7 +11,8 @@ export const DEFAULT_SETTINGS = {
   particles: 2,             // 0 off, 1 low, 2 high
   pixelRatio: 1,
   fpsCap: 0,
-  showFps: true,
+  perf: 2,                  // performance monitor: 0 off, 1 FPS only, 2 full
+
   edgeTele: false,          // high-contrast telegraph edges
   dmgNumbers: true,
   shake: true,
@@ -51,7 +52,7 @@ export function renderSettings(root, settings, onChange, tab = 'graphics') {
       <div class="srow"><span>Ambient particles</span>${sel('particles', [[0, 'Off'], [1, 'Low'], [2, 'High']])}</div>
       <div class="srow"><span>Resolution scale</span><input type="range" min="0.5" max="2" step="0.25" value="${s.pixelRatio}" data-k="pixelRatio"><b class="sv">${s.pixelRatio}x</b></div>
       <div class="srow"><span>Frame cap</span>${sel('fpsCap', [[0, 'Unlimited (vsync)'], [60, '60 fps'], [120, '120 fps'], [144, '144 fps'], [240, '240 fps']])}</div>
-      <div class="srow"><span>Show FPS / ping</span>${chk('showFps')}</div>`;
+      <div class="srow"><span>Performance monitor (top right)</span>${sel('perf', [[0, 'Off'], [1, 'FPS only'], [2, 'Full: FPS, CPU, GPU, RAM']])}</div>`;
   } else if (tab === 'audio') {
     body = `<div class="srow"><span>Master volume</span><input type="range" min="0" max="1" step="0.05" value="${s.volume}" data-k="volume"><b class="sv">${Math.round(s.volume * 100)}%</b></div>`;
   } else if (tab === 'controls') {
@@ -74,7 +75,7 @@ export function renderSettings(root, settings, onChange, tab = 'graphics') {
   root.querySelectorAll('[data-k]').forEach((el) => el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', () => {
     const k = el.dataset.k;
     let v = el.type === 'checkbox' ? el.checked : el.value;
-    if (['grass', 'particles', 'fpsCap'].includes(k)) v = +v;
+    if (['grass', 'particles', 'fpsCap', 'perf'].includes(k)) v = +v;
     if (['pixelRatio', 'volume'].includes(k)) v = +v;
     if (k === 'quality') {
       s.quality = v;

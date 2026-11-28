@@ -61,6 +61,7 @@ class HostSession {
     if (m.t === 'debug') { this._dbg?.(m.r); return; }
     if (m.t === 'frames') {
       if (m.roster) this.roster = m.roster;
+      this.simMs = m.simMs;
       if (!this.game) { this.pre.push(m); if (this.pre.length > 60) this.pre.shift(); return; }
       for (const f of m.list) this.deliver(f);
     }

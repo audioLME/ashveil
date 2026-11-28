@@ -20,6 +20,7 @@ import { HUD } from './hud.js';
 import { sfx, setVolume } from './audio.js';
 import { actionForCode, bindsFrom, keyLabel } from './keys.js';
 import { saveSettings } from './settings.js';
+import { PerfMon } from './perfmon.js';
 
 const CAM_OFF = new THREE.Vector3(0, 19, 11.9);
 const ray = new THREE.Raycaster();
@@ -86,6 +87,9 @@ export class ClientGame {
     this.bloom.enabled = this.settings.bloom;
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    r.info.autoReset = false; // we reset once per frame so the monitor sees every pass
+    this.perf = new PerfMon(r);
+    this.perf.setMode(this.settings.perf ?? 2);
     this._onResize = () => {
       r.setSize(innerWidth, innerHeight); this.composer.setSize(innerWidth, innerHeight);
       this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
@@ -104,6 +108,7 @@ export class ClientGame {
     if (k === 'grass') this.worldView.setGrassDensity?.(+v);
     if (k === 'lightShafts') this.worldView.setLightShafts?.(!!v);
     if (k === 'binds') { this.binds = bindsFrom(s); this.hud.refreshKeyLabels(); }
+    if (k === 'perf') this.perf.setMode(+v);
     saveSettings(s);
   }
 
@@ -513,12 +518,12 @@ export class ClientGame {
     const now = performance.now();
     const cap = +this.settings.fpsCap;
     if (cap > 0 && now - this.lastFrame < 1000 / cap - 0.5) return;
-    let dt = (now - this.lastFrame) / 1000; this.lastFrame = now;
-    dt = Math.min(dt, 0.1);
+    const rawDt = (now - this.lastFrame) / 1000; this.lastFrame = now;
+    const dt = Math.min(rawDt, 0.1);
+    const cpu0 = performance.now();
     this.t += dt;
     this.session.update?.(dt);
-    this.fpsAcc += dt; this.fpsN++;
-    if (this.fpsAcc > 0.5) { this.fpsText = this.settings.showFps ? `${Math.round(this.fpsN / this.fpsAcc)} fps${this.session.ping != null ? ` · ${Math.round(this.session.ping)} ms` : ''}` : ''; this.fpsAcc = 0; this.fpsN = 0; }
+    this.fpsText = '';
     const rt = this.serverNow() - this.delay;
     const mv = this.myView();
     for (const v of this.views.values()) {
@@ -540,8 +545,13 @@ export class ClientGame {
     this.updateWorld(dt, mv);
     this.ambient(dt, mv);
     this.hud.update(dt);
+    this.renderer.info.reset();
+    this.perf.beginGpu();
     this.composer.render();
+    this.perf.endGpu();
     this.overlay.draw(this, dt);
+    const ri = this.renderer.info.render;
+    this.perf.frame(rawDt, performance.now() - cpu0, { sim: this.session.simMs, ping: this.session.ping, calls: ri.calls, tris: ri.triangles });
   }
 
   updateVisual(v, dt) {
@@ -666,6 +676,7 @@ export class ClientGame {
   destroy() {
     this.running = false; cancelAnimationFrame(this._raf);
     this.unbindInput(); removeEventListener('resize', this._onResize);
+    this.perf.destroy();
     this.renderer.dispose();
     document.getElementById('hud').innerHTML = '';
     const ov = document.getElementById('overlay'); ov.getContext('2d').clearRect(0, 0, ov.width, ov.height);

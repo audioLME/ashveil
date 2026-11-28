@@ -154,6 +154,15 @@ input:focus, select:focus { border-color: var(--gold); }
 .tname { font-size: 13px; } .tname .lv { color: var(--dim); font-size: 11px; } .danger { color: #ff4040; font-weight: 800; font-size: 11px; } .warn { color: #ffa040; font-size: 11px; } .gray { color: #888; font-size: 11px; }
 .tbar { position: relative; height: 10px; background: #200; margin-top: 4px; } .tfill { height: 100%; background: linear-gradient(180deg, #e84040, #a02020); } .ttext { position: absolute; inset: 0; font-size: 9px; line-height: 10px; font-weight: 700; }
 .taff { font-size: 10.5px; color: #e8b04a; margin-top: 3px; min-height: 0; }
+#perfmon { position: fixed; top: 8px; right: 8px; z-index: 8; width: 196px; background: #010a13d8; border: 1px solid var(--gold2); padding: 6px 8px; font: 11px/1.45 Consolas, 'Courier New', monospace; color: #d8d2c4; pointer-events: none; }
+#perfmon.mini { width: auto; min-width: 74px; } #perfmon.mini canvas { display: none; }
+#perfmon .pm-fps { font-size: 16px; font-weight: 800; } #perfmon .pm-fps small { font-size: 10px; font-weight: 400; color: var(--dim); }
+#perfmon .pm-r { display: grid; grid-template-columns: 34px 1fr 40px; align-items: center; gap: 4px; }
+#perfmon .pm-r span { color: var(--gold); } #perfmon .pm-r b { font-weight: 400; white-space: nowrap; }
+#perfmon .pm-r em { height: 4px; background: #1a2230; position: relative; } #perfmon .pm-r em i { position: absolute; left: 0; top: 0; bottom: 0; background: currentColor; }
+#perfmon .ok, #perfmon .ok b { color: #6ee886; } #perfmon .mid, #perfmon .mid b { color: #ffd24a; } #perfmon .bad, #perfmon .bad b { color: #ff6a6a; }
+#perfmon canvas { display: block; margin-top: 4px; width: 180px; height: 34px; }
+body.perf-full #toasts { top: 200px; }
 #toasts { position: absolute; right: 12px; top: 60px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .toast { background: #010a13e0; border-left: 3px solid var(--gold); padding: 7px 12px; font-size: 13px; max-width: 380px; transition: opacity 0.5s, transform 0.5s; animation: tin 0.25s; }
 .toast.bad { border-color: var(--red); color: #ffc0c8; } .toast.good { border-color: var(--green); color: #c8ffc8; } .toast.warn { border-color: #ffa040; color: #ffe0b0; } .toast.loot { border-color: #ff9b2e; } .toast.boss { border-color: #b04bff; color: #e8c8ff; }

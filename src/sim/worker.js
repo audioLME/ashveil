@@ -6,7 +6,9 @@ import { DT, WORLD_SEED } from '../config.js';
 
 let sim = null, q = [], timer = null, last = 0, acc = 0;
 
+let simAcc = 0, simN = 0, simMs = 0;
 function step() {
+  const t0 = performance.now();
   for (const [pid, c] of q) { const p = sim.players.get(pid); if (p) p.command(c); }
   q = [];
   sim.tick();
@@ -20,7 +22,9 @@ function step() {
     out.push(f);
   }
   sim.clearEvents();
-  const msg = { t: 'frames', list: out };
+  simAcc += performance.now() - t0; simN++;
+  if (simN >= 15) { simMs = simAcc / simN; simAcc = 0; simN = 0; }
+  const msg = { t: 'frames', list: out, simMs };
   if (sim.tickN % 30 === 0) msg.roster = roster();
   postMessage(msg);
 }
