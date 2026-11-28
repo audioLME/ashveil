@@ -1,5 +1,5 @@
-## Look-dev scene: Haven fountain + trail + first camp, built procedurally.
-## Controls: right-click move · 1 Day · 2 Dusk · 3 Night + rain · V toggle fog of war
+﻿## Look-dev scene: Haven fountain + trail + first camp, built procedurally.
+## Controls: right-click move Â· 1 Day Â· 2 Dusk Â· 3 Night + rain Â· V toggle fog of war
 ## Screenshot mode (for automated look checks):
 ##   Godot --path godot -- --shot=res://shots/a.png --preset=dusk --pos=0,72 --frames=90
 extends Node3D
@@ -24,6 +24,8 @@ var target := Vector3.ZERO
 var moving := false
 var monsters: Array = []
 var grass_mats: Array = []
+var leaf_mats: Array = []
+var wind_time := 0.0
 var post_mat: ShaderMaterial
 var vision := PackedFloat32Array()
 var vision_img: Image
@@ -164,7 +166,7 @@ func apply_preset(name: String) -> void:
 	rain.emitting = night
 	motes.emitting = not (name == "day")
 	if hint:
-		hint.text = "Right-click: move   Wheel: zoom   1 Day · 2 Dusk · 3 Night+rain   V fog of war (%s)   [%s]" % ["on" if fow else "off", name]
+		hint.text = "Right-click: move   Wheel: zoom   1 Day Â· 2 Dusk Â· 3 Night+rain   V fog of war (%s)   [%s]" % ["on" if fow else "off", name]
 
 # ---------------------------------------------------------------------------
 # Ground, grass, trees
@@ -365,6 +367,7 @@ func _build_trees() -> void:
 	var bark := T.bark_material()
 	var broad := T.leaf_material(Color("17342a"), Color("3a7a2a"), Color("c6dc6a"))
 	var pine := T.leaf_material(Color("16302a"), Color("2c5e36"), Color("a6c86c"))
+	leaf_mats = [broad, pine]
 	var meshes := [T.broadleaf_mesh(broad, bark, 11), T.broadleaf_mesh(broad, bark, 12), T.broadleaf_mesh(broad, bark, 13), T.pine_mesh(pine, bark, 21), T.pine_mesh(pine, bark, 22)]
 	var lists := [[], [], [], [], []]
 	var rng := RandomNumberGenerator.new(); rng.seed = 99
@@ -741,6 +744,9 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	frame_n += 1
+	wind_time += dt
+	for lm in leaf_mats:
+		lm.set_shader_parameter("wtime", wind_time)
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		var gp = _ground_point(get_viewport().get_mouse_position())
 		if gp != null:
@@ -768,7 +774,7 @@ func _process(dt: float) -> void:
 	body.position.y = (abs(sin(Time.get_ticks_msec() * 0.012)) * 0.05) if moving else sin(Time.get_ticks_msec() * 0.002) * 0.01
 	# camera: locked LoL-style angle, smoothly following the champion
 	cam_focus = cam_focus.lerp(player.position, clampf(dt * 12.0, 0.0, 1.0)) if frame_n > 2 else player.position
-	# League-style 60° camera; mouse wheel zooms smoothly between a close-up and a wider view
+	# League-style 60Â° camera; mouse wheel zooms smoothly between a close-up and a wider view
 	zoom = lerpf(zoom, zoom_target, clampf(dt * 10.0, 0.0, 1.0))
 	var focus := cam_focus + Vector3(0, 0, -1.2)
 	cam.position = focus + Vector3(0, sin(deg_to_rad(60.0)), cos(deg_to_rad(60.0))) * 25.0 * zoom
@@ -821,10 +827,17 @@ func _process(dt: float) -> void:
 		_update_vision(0.05, frame_n < 3)
 	if hint and frame_n % 15 == 0:
 		hint.text = hint.text.split("   FPS")[0] + "   FPS %d" % Engine.get_frames_per_second()
-	if args.has("shot") and frame_n == int(args.get("frames", "90")):
-		_save_shot(String(args["shot"]))
+	if args.has("shot"):
+		# --burst=N saves N consecutive frames (_0.._N-1) to check for flicker
+		var f0 := int(args.get("frames", "90"))
+		var burst := int(args.get("burst", "1"))
+		if frame_n >= f0 and frame_n < f0 + burst:
+			var p := String(args["shot"])
+			if burst > 1:
+				p = p.get_basename() + "_%d.png" % (frame_n - f0)
+			_save_shot(p, frame_n == f0 + burst - 1)
 
-func _save_shot(path: String) -> void:
+func _save_shot(path: String, quit := true) -> void:
 	await RenderingServer.frame_post_draw
 	var vp := get_viewport().get_viewport_rid()
 	print("perf gpu_ms=%.2f cpu_ms=%.2f fps=%d" % [RenderingServer.viewport_get_measured_render_time_gpu(vp), RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(), Engine.get_frames_per_second()])
@@ -835,4 +848,5 @@ func _save_shot(path: String) -> void:
 	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
 	img.save_png(abs_path)
 	print("saved ", abs_path)
-	get_tree().quit()
+	if quit:
+		get_tree().quit()
