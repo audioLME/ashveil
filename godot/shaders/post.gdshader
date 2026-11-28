@@ -29,7 +29,8 @@ void fragment() {
 		vec2 uv = (world.xz - area_origin) / area_size;
 		float vis = texture(vision_tex, uv).r;
 		float l = dot(col, vec3(0.3, 0.59, 0.11));
-		vec3 dim = mix(vec3(l), col, 0.3) * fow_dark + fow_tint * l * 0.6;
+		// keep some hue, and squash highlights so sunlit canopies don't turn into pale grey
+		vec3 dim = mix(vec3(l), col, 0.45) * fow_dark / (1.0 + 1.6 * l) + fow_tint * l * 0.5;
 		col = mix(dim, col, vis);
 	}
 	vec2 d = SCREEN_UV - 0.5;

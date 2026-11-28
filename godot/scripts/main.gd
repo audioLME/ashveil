@@ -10,6 +10,7 @@ const FOLIAGE_SH := preload("res://shaders/foliage.gdshader")
 const POST_SH := preload("res://shaders/post.gdshader")
 const Layout = preload("res://scripts/layout.gd")
 const Flora = preload("res://scripts/flora.gd")
+const Trees = preload("res://scripts/trees.gd")
 
 var L: Layout
 var mat_tex: ImageTexture
@@ -353,10 +354,42 @@ func _tree_mesh(kind: String, leaf: Color, trunk: Color, seed: int) -> ArrayMesh
 			_part(c, Transform3D(Basis(), Vector3(0, lay[2], 0)), leaf, true, Vector3(0, 2.3, 0), noise, parts)
 	return _merge(parts)
 
+## Genshin-style card trees (see trees.gd). --notrees hides them, --oldtrees shows the blob trees.
 func _build_trees() -> void:
-	# trees are off until replacement models are chosen; --trees brings the old ones back
-	if not args.has("trees"):
+	if args.has("notrees"):
 		return
+	if args.has("oldtrees"):
+		_build_trees_old()
+		return
+	var T := Trees.new()
+	var bark := T.bark_material()
+	var broad := T.leaf_material(Color("17342a"), Color("3a7a2a"), Color("c6dc6a"))
+	var pine := T.leaf_material(Color("16302a"), Color("2c5e36"), Color("a6c86c"))
+	var meshes := [T.broadleaf_mesh(broad, bark, 11), T.broadleaf_mesh(broad, bark, 12), T.broadleaf_mesh(broad, bark, 13), T.pine_mesh(pine, bark, 21), T.pine_mesh(pine, bark, 22)]
+	var lists := [[], [], [], [], []]
+	var rng := RandomNumberGenerator.new(); rng.seed = 99
+	for z in range(Layout.H):
+		for x in range(Layout.W):
+			var i := z * Layout.W + x
+			if L.walk[i] == 1:
+				continue
+			var c := L.cell_center(x, z)
+			if c.distance_to(L.FOUNTAIN) < 2.5 or L._near_house(c) or c.distance_to(L.SHRINE) < 1.6:
+				continue
+			var d := L.dist_walk[i]
+			# dense along the walkable edge, sparse (and bigger) deep in the forest
+			var prob := 0.34 if d <= 2 else (0.14 if d <= 5 else 0.04)
+			if rng.randf() > prob:
+				continue
+			var k := rng.randi() % 5 if rng.randf() < 0.35 else rng.randi() % 3
+			var s := rng.randf_range(0.85, 1.25) * (1.3 if d > 5 else 1.0)
+			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.92, 1.12), s)), Vector3(c.x + rng.randf_range(-0.4, 0.4), 0, c.y + rng.randf_range(-0.4, 0.4)))
+			lists[k].append(xf)
+	for k in range(5):
+		var mmi := _add_multimesh(meshes[k], null, lists[k], true)
+		mmi.material_override = null
+
+func _build_trees_old() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 99
 	var kinds := [
 		_tree_mesh("round", _lin("3e8a2a"), _lin("4e3420"), 1),
