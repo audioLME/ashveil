@@ -2,7 +2,23 @@
 ## Controls: right-click move · 1 Day · 2 Dusk · 3 Night + rain · V toggle fog of war
 ## Screenshot mode (for automated look checks):
 ##   Godot --path godot -- --shot=res://shots/a.png --preset=dusk --pos=0,72 --frames=90
+## In the editor (@tool) the world is built too, so it shows in the 3D view. Generated
+## nodes have no owner, so they are never saved into main.tscn.
+@tool
 extends Node3D
+
+## Lighting preset shown in the editor viewport (the game starts on dusk unless --preset).
+@export_enum("day", "dusk", "night") var editor_preset := "day":
+	set(v):
+		editor_preset = v
+		if Engine.is_editor_hint() and env:
+			apply_preset(v)
+## Rebuild the world in the editor (after editing scripts/shaders it rebuilds itself
+## on scene reload; tick this to force it).
+@export var rebuild := false:
+	set(v):
+		if v and Engine.is_editor_hint() and is_inside_tree():
+			_editor_build()
 
 const GRASS_SH := preload("res://shaders/grass.gdshader")
 const GROUND_SH := preload("res://shaders/ground.gdshader")
@@ -47,6 +63,9 @@ const ZOOM_MIN := 0.4
 const ZOOM_MAX := 1.2
 
 func _ready() -> void:
+	if Engine.is_editor_hint():
+		_editor_build()
+		return
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
@@ -93,6 +112,43 @@ func _ready() -> void:
 	if args.has("noglow"): env.glow_enabled = false
 	if args.has("novsync"): DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+
+## Editor preview: the static world (terrain, grass, trees, town, lights) plus the player
+## and monsters standing still. No camera, fog of war, particles, UI or game logic.
+func _editor_build() -> void:
+	for c in get_children():
+		if c.owner == null: # generated (unsaved) nodes only; keeps EditorCam
+			c.queue_free()
+	lamp_lights.clear(); grass_mats.clear(); leaf_mats.clear(); monsters.clear()
+	post_mat = null; rain = null; motes = null; hint = null
+	L = Layout.new()
+	mat_tex = L.make_mat_texture()
+	macro_tex = L.make_macro_texture()
+	_build_environment()
+	_build_ground()
+	_build_grass()
+	_build_trees()
+	_build_town()
+	_build_shrine()
+	_build_player()
+	_build_monsters()
+	player.position = Vector3(0, 0, 80)
+	apply_preset(editor_preset)
+	_ensure_editor_cam.call_deferred()
+
+## A saved preview camera at the game's angle: select "EditorCam" in the Scene dock
+## and tick "Preview" in the 3D view to look through it (the map is far from origin).
+func _ensure_editor_cam() -> void:
+	var root := get_tree().edited_scene_root
+	if root == self and get_node_or_null("EditorCam") == null:
+		var ec := Camera3D.new()
+		ec.name = "EditorCam"
+		ec.fov = 40.0
+		ec.far = 160.0
+		ec.rotation_degrees = Vector3(-60, 0, 0)
+		ec.position = Vector3(0, 0, 78.8) + Vector3(0, sin(deg_to_rad(60.0)), cos(deg_to_rad(60.0))) * 25.0
+		add_child(ec)
+		ec.owner = root
 
 # ---------------------------------------------------------------------------
 # Lighting presets
@@ -144,8 +200,9 @@ func apply_preset(name: String) -> void:
 		env.adjustment_saturation = 1.15
 		env.tonemap_exposure = 0.95
 		player_light.light_energy = 0.6
-		post_mat.set_shader_parameter("vignette", 0.35)
-		post_mat.set_shader_parameter("fow_dark", 0.55)
+		if post_mat:
+			post_mat.set_shader_parameter("vignette", 0.35)
+			post_mat.set_shader_parameter("fow_dark", 0.55)
 	else:
 		sun.light_color = Color(0.55, 0.78, 0.85) if dusk else Color(0.45, 0.6, 0.85)
 		sun.light_energy = 0.55 if dusk else 0.3
@@ -161,12 +218,14 @@ func apply_preset(name: String) -> void:
 		env.adjustment_saturation = 0.9
 		env.tonemap_exposure = 1.35 if dusk else 1.4
 		player_light.light_energy = 2.4 if dusk else 3.0
-		post_mat.set_shader_parameter("vignette", 0.55 if dusk else 0.65)
-		post_mat.set_shader_parameter("fow_dark", 0.55 if dusk else 0.42)
+		if post_mat:
+			post_mat.set_shader_parameter("vignette", 0.55 if dusk else 0.65)
+			post_mat.set_shader_parameter("fow_dark", 0.55 if dusk else 0.42)
 	for l in lamp_lights:
 		l.light_energy = 0.4 if name == "day" else 2.2
-	rain.emitting = night
-	motes.emitting = not (name == "day")
+	if rain:
+		rain.emitting = night
+		motes.emitting = not (name == "day")
 	if hint:
 		hint.text = "Right-click: move   Wheel: zoom   1 Day · 2 Dusk · 3 Night+rain   V fog of war (%s)   [%s]" % ["on" if fow else "off", name]
 
@@ -583,6 +642,7 @@ func _build_camera() -> void:
 	cam.fov = 40.0
 	cam.far = 160.0
 	add_child(cam)
+	cam.current = true # the saved EditorCam is only for the editor preview
 	# full-screen post pass (fog of war + vignette) parented to the camera
 	var q := MeshInstance3D.new()
 	var qm := QuadMesh.new(); qm.size = Vector2(2, 2)
@@ -732,6 +792,8 @@ func _ground_point(screen: Vector2) -> Variant:
 	return Plane(Vector3.UP, 0.0).intersects_ray(from, dir)
 
 func _unhandled_input(e: InputEvent) -> void:
+	if Engine.is_editor_hint():
+		return
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			zoom_target = clampf(zoom_target * 0.9, ZOOM_MIN, ZOOM_MAX)
@@ -760,6 +822,8 @@ func _fps_cap_label() -> String:
 	return "off" if c == 0 else str(c)
 
 func _process(dt: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	frame_n += 1
 	wind_time += dt
 	for lm in leaf_mats:

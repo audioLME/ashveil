@@ -1,3 +1,4 @@
+@tool
 ## Genshin-style stylized trees, fully procedural:
 ##  · a low-poly trunk with forking branches (bark surface)
 ##  · a canopy made of a few hundred alpha-cut leaf cards clustered into puffy

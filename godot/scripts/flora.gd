@@ -1,3 +1,4 @@
+@tool
 ## Procedural ground flora: every plant, flower and stone is a tiny mesh built in
 ## code, then scattered with clustered placement (flowers grow in small patches
 ## of one species, tufts gather near edges, pebbles collect along trails).

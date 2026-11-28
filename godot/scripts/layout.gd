@@ -1,3 +1,4 @@
+@tool
 ## Area layout for the look-dev scene: same coordinates as the browser game
 ## (x east, z south; the town is south, the first camp north of it).
 extends RefCounted
